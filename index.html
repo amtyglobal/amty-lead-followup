@@ -1,0 +1,474 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#5b3f86" />
+  <title>AMTY Global — Lead Follow-Up &amp; WhatsApp Desk</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Auth / Login Gate -->
+  <div class="auth-screen" id="authScreen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark brand-mark-lg">A</div>
+        <div>
+          <h1 class="auth-title">AMTY Global</h1>
+          <div class="auth-sub">Lead Follow-Up &amp; WhatsApp Desk</div>
+        </div>
+      </div>
+
+      <p class="auth-desc">
+        Sign in with your team account to access live synced leads across all devices.
+      </p>
+
+      <form id="loginForm" autocomplete="on">
+        <div class="form-row">
+          <label class="field-label" for="loginEmail">Team Email</label>
+          <input type="email" id="loginEmail" required placeholder="team@amtyglobal.com" autocomplete="username" />
+        </div>
+        <div class="form-row">
+          <label class="field-label" for="loginPassword">Password</label>
+          <input type="password" id="loginPassword" required placeholder="Enter password" autocomplete="current-password" />
+        </div>
+        <div class="auth-error" id="authError" hidden></div>
+        <button type="submit" class="btn btn-primary btn-lg auth-submit" id="loginSubmitBtn">
+          Sign In
+        </button>
+      </form>
+
+      <div class="auth-foot">
+        Protected by Supabase Auth &amp; Row Level Security. Contact your admin to reset access.
+      </div>
+    </div>
+  </div>
+
+  <!-- Main App Shell (hidden until signed in) -->
+  <div class="app-shell" id="appShell" hidden>
+    <!-- Left Sidebar -->
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="brand-mark">A</div>
+        <div class="brand-text">
+          <div class="brand-title">AMTY Global</div>
+          <div class="brand-sub">Lead Follow-Up Desk</div>
+        </div>
+        <button class="icon-btn sidebar-close" id="sidebarCloseBtn" title="Close menu" aria-label="Close menu">&times;</button>
+      </div>
+
+      <nav class="nav-section">
+        <div class="nav-label">Follow-Up Queue</div>
+        <button class="nav-item active" data-view="overdue">
+          <span class="nav-dot dot-rose"></span>
+          <span class="nav-name">Overdue</span>
+          <span class="nav-badge badge-rose" id="count-overdue">0</span>
+        </button>
+        <button class="nav-item" data-view="today">
+          <span class="nav-dot dot-amber"></span>
+          <span class="nav-name">Due Today</span>
+          <span class="nav-badge badge-amber" id="count-today">0</span>
+        </button>
+        <button class="nav-item" data-view="tomorrow">
+          <span class="nav-dot dot-indigo"></span>
+          <span class="nav-name">Tomorrow</span>
+          <span class="nav-badge" id="count-tomorrow">0</span>
+        </button>
+        <button class="nav-item" data-view="week">
+          <span class="nav-dot dot-blue"></span>
+          <span class="nav-name">Next 7 Days</span>
+          <span class="nav-badge" id="count-week">0</span>
+        </button>
+        <button class="nav-item" data-view="all">
+          <span class="nav-dot dot-slate"></span>
+          <span class="nav-name">All Leads</span>
+          <span class="nav-badge" id="count-all">0</span>
+        </button>
+        <button class="nav-item" data-view="sent">
+          <span class="nav-dot dot-green"></span>
+          <span class="nav-name">Messaged Today</span>
+          <span class="nav-badge badge-green" id="count-sent">0</span>
+        </button>
+      </nav>
+
+      <nav class="nav-section">
+        <div class="nav-label">Workspace</div>
+        <button class="nav-item" data-view="templates">
+          <span class="nav-icon">&#9993;</span>
+          <span class="nav-name">Templates</span>
+          <span class="nav-badge" id="count-templates">0</span>
+        </button>
+        <button class="nav-item" data-view="health">
+          <span class="nav-icon">&#9888;</span>
+          <span class="nav-name">Needs Cleanup</span>
+          <span class="nav-badge badge-amber" id="count-health">0</span>
+        </button>
+        <button class="nav-item" data-view="activity">
+          <span class="nav-icon">&#128337;</span>
+          <span class="nav-name">Activity Log</span>
+          <span class="nav-badge badge-purple" id="count-activity">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sync-status" id="syncStatus">
+          <span class="sync-dot" id="syncDot"></span>
+          <span id="syncText">Connecting…</span>
+        </div>
+        <div class="user-row">
+          <div class="user-email" id="signedInUser">—</div>
+          <button class="btn btn-ghost btn-xs" id="signOutBtn">Sign out</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-area">
+      <!-- Top Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn menu-btn" id="menuBtn" title="Open menu" aria-label="Open menu">&#9776;</button>
+          <div>
+            <h1 class="page-title" id="pageTitle">Due Today</h1>
+            <div class="page-sub" id="todayDateLabel">—</div>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="mode-toggle" title="Choose how WhatsApp links open">
+            <button class="mode-btn" id="modeDesktopBtn" data-mode="desktop">Desktop App</button>
+            <button class="mode-btn" id="modeWebBtn" data-mode="web">WhatsApp Web</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="refreshBtn" title="Refresh from cloud">&#8635; Sync</button>
+          <button class="btn btn-primary btn-sm" id="addLeadBtn">+ Add Lead</button>
+          <button class="btn btn-secondary btn-sm" id="importCsvBtn">Import CSV</button>
+          <button class="btn btn-secondary btn-sm" id="exportBtn">Export</button>
+          <button class="btn btn-ghost btn-sm" id="settingsBtn" title="Settings">&#9881;</button>
+        </div>
+      </header>
+
+      <!-- Scrollable Content -->
+      <main class="content">
+        <!-- Leads View -->
+        <section id="view-leads" class="view-section active">
+          <!-- KPI Row -->
+          <div class="kpi-grid">
+            <div class="kpi-card" data-jump="overdue">
+              <div class="kpi-label">Overdue</div>
+              <div class="kpi-value text-rose" id="kpi-overdue">0</div>
+              <div class="kpi-hint">Past follow-up date</div>
+            </div>
+            <div class="kpi-card" data-jump="today">
+              <div class="kpi-label">Due Today</div>
+              <div class="kpi-value text-amber" id="kpi-today">0</div>
+              <div class="kpi-hint">Scheduled for today</div>
+            </div>
+            <div class="kpi-card" data-jump="tomorrow">
+              <div class="kpi-label">Tomorrow</div>
+              <div class="kpi-value text-purple" id="kpi-tomorrow">0</div>
+              <div class="kpi-hint">Plan ahead</div>
+            </div>
+            <div class="kpi-card" data-jump="sent">
+              <div class="kpi-label">Messaged Today</div>
+              <div class="kpi-value text-green" id="kpi-sent">0</div>
+              <div class="kpi-hint">Synced across devices</div>
+            </div>
+            <div class="kpi-card" data-jump="all">
+              <div class="kpi-label">Total Leads</div>
+              <div class="kpi-value text-indigo" id="kpi-all">0</div>
+              <div class="kpi-hint">Live in Supabase</div>
+            </div>
+          </div>
+
+          <!-- Toolbar -->
+          <div class="toolbar">
+            <div class="toolbar-row">
+              <div class="search-wrap">
+                <span class="search-icon">&#128269;</span>
+                <input type="text" id="searchInput" placeholder="Search name, phone, city, model, notes…  (press /)" />
+                <button class="search-clear" id="searchClearBtn" hidden>&times;</button>
+              </div>
+              <button class="btn btn-whatsapp" id="startQueueBtn">
+                <span>&#9654;</span> Start Focus Queue
+              </button>
+            </div>
+
+            <div class="toolbar-row filters-row">
+              <select id="filterStatus" class="select-sm" title="Filter by status">
+                <option value="">All Statuses</option>
+              </select>
+              <select id="filterModel" class="select-sm" title="Filter by chair model">
+                <option value="">All Models</option>
+              </select>
+              <select id="filterSource" class="select-sm" title="Filter by lead source">
+                <option value="">All Sources</option>
+              </select>
+              <select id="sortBy" class="select-sm" title="Sort leads">
+                <option value="date_asc">Sort: Date (Earliest)</option>
+                <option value="date_desc">Sort: Date (Latest)</option>
+                <option value="priority">Sort: Priority First</option>
+                <option value="name">Sort: Customer Name</option>
+                <option value="updated">Sort: Recently Updated</option>
+              </select>
+              <label class="checkbox-pill">
+                <input type="checkbox" id="hideSentToday" />
+                <span>Hide messaged today</span>
+              </label>
+              <button class="btn-link" id="resetFiltersBtn" hidden>Clear filters</button>
+            </div>
+
+            <div class="chip-bar" id="priorityChips">
+              <button class="filter-chip active" data-priority="">All</button>
+              <button class="filter-chip" data-priority="Demo / Visit">Demo / Visit</button>
+              <button class="filter-chip" data-priority="Commercial / Salon">Commercial / Salon</button>
+              <button class="filter-chip" data-priority="Multi-Chair">Multi-Chair</button>
+              <button class="filter-chip" data-priority="Callback">Callback</button>
+              <button class="filter-chip" data-priority="Family">Family</button>
+            </div>
+          </div>
+
+          <!-- Leads Table -->
+          <div class="card table-card">
+            <div class="table-meta">
+              <span id="tableCountLabel">Loading leads…</span>
+              <span class="table-meta-hint">Live cloud sync enabled — click any lead to preview template &amp; send</span>
+            </div>
+            <div class="table-wrap">
+              <table class="leads-table">
+                <thead>
+                  <tr>
+                    <th>Lead</th>
+                    <th>Phone</th>
+                    <th>City / Model</th>
+                    <th>Follow-Up</th>
+                    <th>Status</th>
+                    <th>Remarks &amp; Tags</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="leadsTableBody"></tbody>
+              </table>
+            </div>
+            <div class="empty-state" id="leadsEmptyState" hidden>
+              <div class="empty-icon">&#128203;</div>
+              <div class="empty-title">No leads match this view</div>
+              <div class="empty-sub">Try clearing filters or switch to another queue in the sidebar.</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Templates View -->
+        <section id="view-templates" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>WhatsApp Message Templates</h2>
+              <p class="section-sub">Synced live across all devices. Use <code>{{name}}</code>, <code>{{model}}</code>, <code>{{city}}</code>, <code>{{notes}}</code>, <code>{{date}}</code>, <code>{{sender}}</code>, <code>{{showroom}}</code>.</p>
+            </div>
+            <button class="btn btn-primary" id="newTemplateBtn">+ New Template</button>
+          </div>
+          <div class="templates-grid" id="templatesGrid"></div>
+        </section>
+
+        <!-- Data Health / Needs Cleanup View -->
+        <section id="view-health" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Data Health &amp; Cleanup</h2>
+              <p class="section-sub">Flagged records in your database. Click any lead to fix and save directly to the cloud.</p>
+            </div>
+          </div>
+          <div class="health-grid" id="healthGrid"></div>
+        </section>
+
+        <!-- Activity Log View -->
+        <section id="view-activity" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Activity Log</h2>
+              <p class="section-sub">Every lead creation, edit, delete, import, and WhatsApp follow-up across all devices (latest 150 events).</p>
+            </div>
+            <button class="btn btn-secondary btn-sm" id="refreshActivityBtn">&#8635; Refresh Log</button>
+          </div>
+          <div class="card" id="activityContent"></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Slide-Over Composer & Edit Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop" hidden></div>
+  <aside class="drawer" id="leadDrawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div class="drawer-title-wrap">
+        <div class="drawer-kicker" id="drawerKicker">Lead Details</div>
+        <h2 class="drawer-title" id="drawerLeadName">—</h2>
+      </div>
+      <div class="drawer-nav">
+        <button class="btn btn-secondary btn-xs" id="queuePrevBtn" title="Previous lead (←)">&larr; Prev</button>
+        <span class="queue-pos" id="queuePosLabel" hidden>1 / 1</span>
+        <button class="btn btn-secondary btn-xs" id="queueNextBtn" title="Next lead (→)">Next &rarr;</button>
+        <button class="icon-btn" id="drawerCloseBtn" title="Close (Esc)">&times;</button>
+      </div>
+    </div>
+
+    <div class="drawer-body" id="drawerBody">
+      <!-- Alerts -->
+      <div id="drawerAlerts" class="alert-stack"></div>
+
+      <!-- Lead Quick Info -->
+      <div class="lead-meta-strip" id="drawerMetaStrip"></div>
+
+      <!-- WhatsApp Composer Card -->
+      <div class="panel panel-wa">
+        <div class="panel-header">
+          <div>
+            <h3>One-Click WhatsApp Follow-Up</h3>
+            <div class="panel-sub" id="waTargetLabel">Sending via Desktop App</div>
+          </div>
+          <button class="btn btn-xs btn-outline-green" id="toggleSentBtn">Mark as Sent</button>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="composerTemplate">Template</label>
+          <select id="composerTemplate" class="select-full"></select>
+        </div>
+
+        <div class="var-chips">
+          <span class="var-hint">Insert:</span>
+          <button type="button" class="mini-chip" data-insert="{{name}}">{{name}}</button>
+          <button type="button" class="mini-chip" data-insert="{{model}}">{{model}}</button>
+          <button type="button" class="mini-chip" data-insert="{{city}}">{{city}}</button>
+          <button type="button" class="mini-chip" data-insert="{{date}}">{{date}}</button>
+          <button type="button" class="mini-chip" data-insert="{{sender}}">{{sender}}</button>
+          <button type="button" class="mini-chip" data-insert="{{showroom}}">{{showroom}}</button>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="composerMessage">
+            Message Preview <span class="char-count" id="charCount">0 chars</span>
+          </label>
+          <textarea id="composerMessage" rows="7" placeholder="Select a template or write a message…"></textarea>
+        </div>
+
+        <div class="wa-actions">
+          <button class="btn btn-whatsapp btn-lg" id="sendWaBtn">
+            <span>&#128172;</span> Open in WhatsApp
+          </button>
+          <button class="btn btn-secondary" id="sendWaAltBtn" title="Open with alternate mode">Open in Web</button>
+          <button class="btn btn-secondary" id="copyMsgBtn">Copy Text</button>
+          <button class="btn btn-secondary" id="copyPhoneBtn">Copy #</button>
+        </div>
+
+        <div class="sent-history" id="sentHistoryBox" hidden></div>
+      </div>
+
+      <!-- Edit Lead Details Card -->
+      <div class="panel">
+        <div class="panel-header">
+          <div>
+            <h3>Update Lead &amp; Next Follow-Up</h3>
+            <div class="panel-sub">Saves live to Supabase &amp; logs in Activity Log</div>
+          </div>
+          <button class="btn btn-xs btn-ghost text-rose" id="deleteLeadBtn">Delete Lead</button>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="field-label" for="editName">Customer Name</label>
+            <input type="text" id="editName" />
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="editPhone">Phone Number (10 digits)</label>
+            <input type="text" id="editPhone" />
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="editCity">City / Location</label>
+            <input type="text" id="editCity" />
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="editModel">Chair Model Interested</label>
+            <input type="text" id="editModel" />
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="editStatus">Follow-Up Status</label>
+            <select id="editStatus" class="select-full"></select>
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="editNextDate">Next Follow-Up Date</label>
+            <input type="date" id="editNextDate" />
+          </div>
+        </div>
+
+        <div class="quick-dates">
+          <span class="var-hint">Quick reschedule:</span>
+          <button type="button" class="mini-chip" data-days="0">Today</button>
+          <button type="button" class="mini-chip" data-days="1">Tomorrow</button>
+          <button type="button" class="mini-chip" data-days="2">+2 Days</button>
+          <button type="button" class="mini-chip" data-days="3">+3 Days</button>
+          <button type="button" class="mini-chip" data-days="7">+1 Week</button>
+          <button type="button" class="mini-chip" data-days="14">+2 Weeks</button>
+        </div>
+
+        <div class="form-grid-2">
+          <div class="form-row">
+            <label class="field-label" for="editBranch">Branch</label>
+            <input type="text" id="editBranch" placeholder="e.g. Indore" />
+          </div>
+          <div class="form-row">
+            <label class="field-label" for="editSalesPerson">Sales Person</label>
+            <input type="text" id="editSalesPerson" placeholder="Assign owner…" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="editSource">Lead Source</label>
+          <input type="text" id="editSource" placeholder="e.g. WhatsApp / Meta Ads" />
+        </div>
+
+        <div class="form-row">
+          <label class="field-label" for="editNotes">Customer Remarks / Discussion Notes</label>
+          <textarea id="editNotes" rows="3"></textarea>
+        </div>
+
+        <div class="quick-dates">
+          <span class="var-hint">Quick note:</span>
+          <button type="button" class="mini-chip" data-note="WhatsApp sent">WhatsApp sent</button>
+          <button type="button" class="mini-chip" data-note="No answer">No answer</button>
+          <button type="button" class="mini-chip" data-note="Call back later">Call back later</button>
+          <button type="button" class="mini-chip" data-note="Visit confirmed">Visit confirmed</button>
+          <button type="button" class="mini-chip" data-note="Busy right now">Busy</button>
+        </div>
+
+        <div class="form-actions">
+          <button class="btn btn-primary" id="saveLeadBtn">Save to Cloud</button>
+          <button class="btn btn-secondary" id="saveAndNextBtn">Save &amp; Next &rarr;</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Generic Modal Backdrop -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal" id="modalDialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal</h3>
+        <button class="icon-btn" id="modalCloseBtn">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <!-- Hidden file input for CSV Import -->
+  <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <!-- Pinned Supabase JS v2 client -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

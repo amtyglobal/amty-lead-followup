@@ -1,0 +1,10 @@
+{
+  "name": "AMTY Global — Lead Follow-Up Desk",
+  "short_name": "AMTY Leads",
+  "description": "Cloud-synced lead follow-up and one-click WhatsApp desk for AMTY Global.",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#f5f6f9",
+  "theme_color": "#5b3f86",
+  "icons": []
+}
