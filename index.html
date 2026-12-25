@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#5b3f86" />
   <title>AMTY Global — Lead Follow-Up, Sales &amp; WhatsApp Desk</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="styles.css?v=3" />
 </head>
 <body>
   <!-- Auth / Login Gate -->
@@ -58,6 +58,7 @@
         <button class="icon-btn sidebar-close" id="sidebarCloseBtn" title="Close menu" aria-label="Close menu">&times;</button>
       </div>
 
+      <div class="sidebar-scroll">
       <nav class="nav-section">
         <div class="nav-label">Follow-Up Queue</div>
         <button class="nav-item active" data-view="overdue">
@@ -128,6 +129,7 @@
           <span class="nav-badge badge-purple" id="count-activity">0</span>
         </button>
       </nav>
+      </div>
 
       <div class="sidebar-footer">
         <div class="sync-status" id="syncStatus">
@@ -648,7 +650,7 @@
 
   <!-- Pinned Supabase JS v2 client -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
-  <script src="config.js"></script>
-  <script src="app.js"></script>
+  <script src="config.js?v=3"></script>
+  <script src="app.js?v=3"></script>
 </body>
 </html>

@@ -191,6 +191,11 @@
     return state.user?.email || 'team';
   }
 
+  function setText(id, val) {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  }
+
   function setSyncState(status, text) {
     const dot = document.getElementById('syncDot');
     const label = document.getElementById('syncText');
@@ -251,11 +256,18 @@
       }
 
       setSyncState('online', `Live • ${state.leads.length} leads`);
-      renderAll();
-      if (showToastAfter) showToast('Synced with cloud!', 'success');
     } catch (err) {
       setSyncState('offline', 'Sync error');
       showToast('Failed to load cloud data: ' + err.message, 'error');
+      return;
+    }
+
+    try {
+      renderAll();
+      if (showToastAfter) showToast('Synced with cloud!', 'success');
+    } catch (uiErr) {
+      console.error('UI render error:', uiErr);
+      showToast('UI mismatch — upload updated index.html, styles.css & app.js, then press Ctrl+Shift+R.', 'error');
     }
   }
 
@@ -758,44 +770,54 @@
       .filter((c) => (c.sale_date || '').startsWith(thisMonthPrefix))
       .reduce((acc, c) => acc + Number(c.total_amount || 0), 0);
 
-    document.getElementById('count-overdue').textContent = overdueCount;
-    document.getElementById('count-today').textContent = todayCount;
-    document.getElementById('count-tomorrow').textContent = tomorrowCount;
-    document.getElementById('count-week').textContent = weekCount;
-    document.getElementById('count-all').textContent = state.leads.length;
-    document.getElementById('count-sent').textContent = sentCount;
-    document.getElementById('count-customers').textContent = state.customers.length;
-    document.getElementById('count-lost').textContent = lostCount;
-    document.getElementById('count-templates').textContent = state.templates.length;
-    document.getElementById('count-health').textContent = healthCount;
-    document.getElementById('count-activity').textContent = state.activity.length;
+    setText('count-overdue', overdueCount);
+    setText('count-today', todayCount);
+    setText('count-tomorrow', tomorrowCount);
+    setText('count-week', weekCount);
+    setText('count-all', state.leads.length);
+    setText('count-sent', sentCount);
+    setText('count-customers', state.customers.length);
+    setText('count-lost', lostCount);
+    setText('count-templates', state.templates.length);
+    setText('count-health', healthCount);
+    setText('count-activity', state.activity.length);
 
-    document.getElementById('kpi-overdue').textContent = overdueCount;
-    document.getElementById('kpi-today').textContent = todayCount;
-    document.getElementById('kpi-tomorrow').textContent = tomorrowCount;
-    document.getElementById('kpi-sent').textContent = sentCount;
-    document.getElementById('kpi-customers').textContent = state.customers.length;
-    document.getElementById('kpi-month-sale').textContent = `${formatINRShort(monthRevenue)} this month`;
+    setText('kpi-overdue', overdueCount);
+    setText('kpi-today', todayCount);
+    setText('kpi-tomorrow', tomorrowCount);
+    setText('kpi-sent', sentCount);
+    setText('kpi-customers', state.customers.length);
+    setText('kpi-month-sale', `${formatINRShort(monthRevenue)} this month`);
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === state.activeView);
     });
-    document.getElementById('pageTitle').textContent = VIEW_TITLES[state.activeView] || 'Leads';
-    document.getElementById('todayDateLabel').textContent = formatFriendlyToday();
-    document.getElementById('signedInUser').textContent = actorName();
+    setText('pageTitle', VIEW_TITLES[state.activeView] || 'Leads');
+    setText('todayDateLabel', formatFriendlyToday());
+    setText('signedInUser', actorName());
 
     updateModeToggle();
 
     const isLeadView = ['overdue', 'today', 'tomorrow', 'week', 'all', 'sent'].includes(state.activeView);
-    document.getElementById('view-leads').classList.toggle('active', isLeadView);
-    document.getElementById('view-sales').classList.toggle('active', state.activeView === 'sales');
-    document.getElementById('view-sales-analytics').classList.toggle('active', state.activeView === 'sales-analytics');
-    document.getElementById('view-leads-analytics').classList.toggle('active', state.activeView === 'leads-analytics');
-    document.getElementById('view-templates').classList.toggle('active', state.activeView === 'templates');
-    document.getElementById('view-health').classList.toggle('active', state.activeView === 'health');
-    document.getElementById('view-activity').classList.toggle('active', state.activeView === 'activity');
+    const toggleView = (id, show) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('active', show);
+    };
+    toggleView('view-leads', isLeadView);
+    toggleView('view-sales', state.activeView === 'sales');
+    toggleView('view-sales-analytics', state.activeView === 'sales-analytics');
+    toggleView('view-leads-analytics', state.activeView === 'leads-analytics');
+    toggleView('view-templates', state.activeView === 'templates');
+    toggleView('view-health', state.activeView === 'health');
+    toggleView('view-activity', state.activeView === 'activity');
 
-    document.getElementById('filterStage').hidden = state.activeView !== 'all';
+    const stageEl = document.getElementById('filterStage');
+    if (stageEl) stageEl.hidden = state.activeView !== 'all';
+
+    // Guard if an outdated cached index.html is open in the browser
+    if (!document.getElementById('view-sales') || !document.getElementById('count-customers')) {
+      showToast('Updated index.html not loaded yet — upload all 3 files & press Ctrl+Shift+R.', 'error');
+    }
 
     if (isLeadView) {
       populateFilterDropdowns();
