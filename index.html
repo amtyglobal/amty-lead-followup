@@ -4,11 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#5b3f86" />
-  <title>AMTY Global — Lead Follow-Up &amp; WhatsApp Desk</title>
+  <title>AMTY Global — Lead Follow-Up, Sales &amp; WhatsApp Desk</title>
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="stylesheet" href="styles.css" />
 </head>
-  <script type="module" src="./js/lead-desk-upgrades.js"></script>
 <body>
   <!-- Auth / Login Gate -->
   <div class="auth-screen" id="authScreen">
@@ -17,12 +16,12 @@
         <div class="brand-mark brand-mark-lg">A</div>
         <div>
           <h1 class="auth-title">AMTY Global</h1>
-          <div class="auth-sub">Lead Follow-Up &amp; WhatsApp Desk</div>
+          <div class="auth-sub">Lead Follow-Up &amp; Sales Desk</div>
         </div>
       </div>
 
       <p class="auth-desc">
-        Sign in with your team account to access live synced leads across all devices.
+        Sign in with your team account to access live synced leads, customers, and sales analytics across all devices.
       </p>
 
       <form id="loginForm" autocomplete="on">
@@ -54,7 +53,7 @@
         <div class="brand-mark">A</div>
         <div class="brand-text">
           <div class="brand-title">AMTY Global</div>
-          <div class="brand-sub">Lead Follow-Up Desk</div>
+          <div class="brand-sub">Lead &amp; Sales Desk</div>
         </div>
         <button class="icon-btn sidebar-close" id="sidebarCloseBtn" title="Close menu" aria-label="Close menu">&times;</button>
       </div>
@@ -94,7 +93,25 @@
       </nav>
 
       <nav class="nav-section">
-        <div class="nav-label">Workspace</div>
+        <div class="nav-label">Sales &amp; Customers</div>
+        <button class="nav-item" data-view="sales">
+          <span class="nav-icon">&#128176;</span>
+          <span class="nav-name">Sales &amp; Customers</span>
+          <span class="nav-badge badge-green" id="count-customers">0</span>
+        </button>
+        <button class="nav-item" data-view="sales-analytics">
+          <span class="nav-icon">&#128200;</span>
+          <span class="nav-name">Sales Analysis</span>
+        </button>
+      </nav>
+
+      <nav class="nav-section">
+        <div class="nav-label">Insights &amp; Tools</div>
+        <button class="nav-item" data-view="leads-analytics">
+          <span class="nav-icon">&#128202;</span>
+          <span class="nav-name">Leads Analysis</span>
+          <span class="nav-badge badge-rose" id="count-lost" title="Closed Lost leads">0</span>
+        </button>
         <button class="nav-item" data-view="templates">
           <span class="nav-icon">&#9993;</span>
           <span class="nav-name">Templates</span>
@@ -158,7 +175,7 @@
             <div class="kpi-card" data-jump="overdue">
               <div class="kpi-label">Overdue</div>
               <div class="kpi-value text-rose" id="kpi-overdue">0</div>
-              <div class="kpi-hint">Past follow-up date</div>
+              <div class="kpi-hint">Active follow-ups past date</div>
             </div>
             <div class="kpi-card" data-jump="today">
               <div class="kpi-label">Due Today</div>
@@ -175,10 +192,10 @@
               <div class="kpi-value text-green" id="kpi-sent">0</div>
               <div class="kpi-hint">Synced across devices</div>
             </div>
-            <div class="kpi-card" data-jump="all">
-              <div class="kpi-label">Total Leads</div>
-              <div class="kpi-value text-indigo" id="kpi-all">0</div>
-              <div class="kpi-hint">Live in Supabase</div>
+            <div class="kpi-card" data-jump="sales">
+              <div class="kpi-label">Customers Won</div>
+              <div class="kpi-value text-indigo" id="kpi-customers">0</div>
+              <div class="kpi-hint" id="kpi-month-sale">₹0 this month</div>
             </div>
           </div>
 
@@ -196,6 +213,13 @@
             </div>
 
             <div class="toolbar-row filters-row">
+              <select id="filterStage" class="select-sm" title="Filter by lifecycle stage" hidden>
+                <option value="">All Stages</option>
+                <option value="active">Active Leads</option>
+                <option value="won">Closed - Won (Customers)</option>
+                <option value="lost">Closed - Lost</option>
+                <option value="archived">Archived</option>
+              </select>
               <select id="filterStatus" class="select-sm" title="Filter by status">
                 <option value="">All Statuses</option>
               </select>
@@ -233,7 +257,7 @@
           <div class="card table-card">
             <div class="table-meta">
               <span id="tableCountLabel">Loading leads…</span>
-              <span class="table-meta-hint">Live cloud sync enabled — click any lead to preview template &amp; send</span>
+              <span class="table-meta-hint">Closed Won &amp; Closed Lost leads are automatically removed from follow-up queues</span>
             </div>
             <div class="table-wrap">
               <table class="leads-table">
@@ -259,6 +283,152 @@
           </div>
         </section>
 
+        <!-- Sales & Customers View -->
+        <section id="view-sales" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Customers &amp; Closed Sales</h2>
+              <p class="section-sub">All leads marked <strong>Closed - Won</strong> plus direct walk-in sales. Each sale supports multiple chair models.</p>
+            </div>
+            <div class="btn-group">
+              <button class="btn btn-secondary btn-sm" id="jumpToSalesAnalyticsBtn">&#128200; View Sales Analysis</button>
+              <button class="btn btn-secondary btn-sm" id="exportCustomersCsvBtn">Export Sales CSV</button>
+              <button class="btn btn-primary btn-sm" id="addCustomerBtn">+ Add Direct Sale</button>
+            </div>
+          </div>
+
+          <div class="kpi-grid kpi-grid-4">
+            <div class="kpi-card static-card">
+              <div class="kpi-label">Total Customers</div>
+              <div class="kpi-value text-green" id="cust-kpi-count">0</div>
+              <div class="kpi-hint" id="cust-kpi-units">0 total chairs sold</div>
+            </div>
+            <div class="kpi-card static-card">
+              <div class="kpi-label">This Month Sale</div>
+              <div class="kpi-value text-purple" id="cust-kpi-month">₹0</div>
+              <div class="kpi-hint" id="cust-kpi-month-units">0 units this month</div>
+            </div>
+            <div class="kpi-card static-card">
+              <div class="kpi-label">This Year Sale</div>
+              <div class="kpi-value text-indigo" id="cust-kpi-year">₹0</div>
+              <div class="kpi-hint" id="cust-kpi-year-units">0 units this year</div>
+            </div>
+            <div class="kpi-card static-card">
+              <div class="kpi-label">All-Time Revenue</div>
+              <div class="kpi-value text-amber" id="cust-kpi-total">₹0</div>
+              <div class="kpi-hint" id="cust-kpi-aov">Avg order: ₹0</div>
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="toolbar-row filters-row">
+              <div class="search-wrap">
+                <span class="search-icon">&#128269;</span>
+                <input type="text" id="custSearchInput" placeholder="Search customer, phone, city, model, notes…" />
+              </div>
+              <select id="custFilterYear" class="select-sm"></select>
+              <select id="custFilterMonth" class="select-sm">
+                <option value="">All Months</option>
+                <option value="01">January</option>
+                <option value="02">February</option>
+                <option value="03">March</option>
+                <option value="04">April</option>
+                <option value="05">May</option>
+                <option value="06">June</option>
+                <option value="07">July</option>
+                <option value="08">August</option>
+                <option value="09">September</option>
+                <option value="10">October</option>
+                <option value="11">November</option>
+                <option value="12">December</option>
+              </select>
+              <select id="custFilterCity" class="select-sm"></select>
+              <select id="custFilterModel" class="select-sm"></select>
+              <select id="custSortBy" class="select-sm">
+                <option value="date_desc">Sort: Newest Sale</option>
+                <option value="date_asc">Sort: Oldest Sale</option>
+                <option value="amount_desc">Sort: Highest Amount</option>
+                <option value="name">Sort: Customer Name</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="card table-card">
+            <div class="table-meta">
+              <span id="custTableCountLabel">Showing 0 customers</span>
+              <span class="table-meta-hint" id="custTableSumLabel">Total: ₹0</span>
+            </div>
+            <div class="table-wrap">
+              <table class="leads-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Phone</th>
+                    <th>City / Branch</th>
+                    <th>Models Sold</th>
+                    <th>Sale Date</th>
+                    <th>Qty</th>
+                    <th>Sale Amount</th>
+                    <th>Notes</th>
+                    <th class="col-actions">Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="customersTableBody"></tbody>
+              </table>
+            </div>
+            <div class="empty-state" id="customersEmptyState" hidden>
+              <div class="empty-icon">&#127942;</div>
+              <div class="empty-title">No customers recorded yet</div>
+              <div class="empty-sub">Mark any lead as <strong>Closed - Won</strong> or click <strong>+ Add Direct Sale</strong> to start tracking sales!</div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sales Analysis View -->
+        <section id="view-sales-analytics" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Sales &amp; Revenue Analysis</h2>
+              <p class="section-sub">Monthly &amp; yearly sales trends, top-selling models, and city-wise performance.</p>
+            </div>
+            <div class="btn-group">
+              <select id="salesPeriodFilter" class="select-sm" title="Select period">
+                <option value="this_year">This Year</option>
+                <option value="this_month">This Month</option>
+                <option value="last_month">Last Month</option>
+                <option value="last_90">Last 90 Days</option>
+                <option value="last_year">Last Year</option>
+                <option value="all">All Time</option>
+              </select>
+              <select id="salesYearPicker" class="select-sm" title="Specific year"></select>
+              <button class="btn btn-secondary btn-sm" id="jumpToCustomersBtn">&#128101; View Customers Table</button>
+            </div>
+          </div>
+
+          <div id="salesAnalyticsContent"></div>
+        </section>
+
+        <!-- Leads & Follow-Up Analysis View -->
+        <section id="view-leads-analytics" class="view-section">
+          <div class="section-header">
+            <div>
+              <h2>Leads &amp; Follow-Up Analysis</h2>
+              <p class="section-sub">Pipeline funnel, follow-up workload, WhatsApp activity, conversions, and <strong>why we lost leads</strong>.</p>
+            </div>
+            <div class="btn-group">
+              <select id="leadsPeriodFilter" class="select-sm" title="Filter leads by logged/updated period">
+                <option value="all">All Time</option>
+                <option value="this_month">This Month</option>
+                <option value="last_30">Last 30 Days</option>
+                <option value="last_7">Last 7 Days</option>
+                <option value="this_year">This Year</option>
+              </select>
+            </div>
+          </div>
+
+          <div id="leadsAnalyticsContent"></div>
+        </section>
+
         <!-- Templates View -->
         <section id="view-templates" class="view-section">
           <div class="section-header">
@@ -275,8 +445,8 @@
         <section id="view-health" class="view-section">
           <div class="section-header">
             <div>
-              <h2>Data Health &amp; Cleanup</h2>
-              <p class="section-sub">Flagged records in your database. Click any lead to fix and save directly to the cloud.</p>
+              <h2>Needs Cleanup (Approval-First Fixes)</h2>
+              <p class="section-sub">Click <strong>Fix</strong> on any item — you'll see <strong>only that issue</strong> and approve the exact action (e.g., choose which duplicate to delete, enter the right phone number, or confirm the date).</p>
             </div>
           </div>
           <div class="health-grid" id="healthGrid"></div>
@@ -287,7 +457,7 @@
           <div class="section-header">
             <div>
               <h2>Activity Log</h2>
-              <p class="section-sub">Every lead creation, edit, delete, import, and WhatsApp follow-up across all devices (latest 150 events).</p>
+              <p class="section-sub">Every lead creation, edit, conversion, lost reason, delete, cleanup fix, and WhatsApp follow-up across all devices.</p>
             </div>
             <button class="btn btn-secondary btn-sm" id="refreshActivityBtn">&#8635; Refresh Log</button>
           </div>
@@ -314,6 +484,9 @@
     </div>
 
     <div class="drawer-body" id="drawerBody">
+      <!-- Lifecycle / Outcome Banner -->
+      <div id="drawerOutcomeBanner" hidden></div>
+
       <!-- Alerts -->
       <div id="drawerAlerts" class="alert-stack"></div>
 
@@ -349,7 +522,7 @@
           <label class="field-label" for="composerMessage">
             Message Preview <span class="char-count" id="charCount">0 chars</span>
           </label>
-          <textarea id="composerMessage" rows="7" placeholder="Select a template or write a message…"></textarea>
+          <textarea id="composerMessage" rows="6" placeholder="Select a template or write a message…"></textarea>
         </div>
 
         <div class="wa-actions">
@@ -368,8 +541,8 @@
       <div class="panel">
         <div class="panel-header">
           <div>
-            <h3>Update Lead &amp; Next Follow-Up</h3>
-            <div class="panel-sub">Saves live to Supabase &amp; logs in Activity Log</div>
+            <h3>Update Lead &amp; Follow-Up Outcome</h3>
+            <div class="panel-sub">Select <strong>Closed - Won</strong> to convert to Sales, or <strong>Closed - Lost</strong> to record why.</div>
           </div>
           <button class="btn btn-xs btn-ghost text-rose" id="deleteLeadBtn">Delete Lead</button>
         </div>
@@ -441,9 +614,15 @@
           <button type="button" class="mini-chip" data-note="Busy right now">Busy</button>
         </div>
 
-        <div class="form-actions">
-          <button class="btn btn-primary" id="saveLeadBtn">Save to Cloud</button>
-          <button class="btn btn-secondary" id="saveAndNextBtn">Save &amp; Next &rarr;</button>
+        <div class="form-actions form-actions-split">
+          <div class="btn-group">
+            <button class="btn btn-outline-green btn-sm" id="quickWinBtn" type="button">&#9733; Convert (Won)</button>
+            <button class="btn btn-outline-rose btn-sm" id="quickLoseBtn" type="button">Mark Lost</button>
+          </div>
+          <div class="btn-group">
+            <button class="btn btn-primary" id="saveLeadBtn">Save to Cloud</button>
+            <button class="btn btn-secondary" id="saveAndNextBtn">Save &amp; Next &rarr;</button>
+          </div>
         </div>
       </div>
     </div>
