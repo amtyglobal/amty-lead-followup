@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#5b3f86" />
   <title>AMTY Global — Lead Follow-Up, Sales &amp; WhatsApp Desk</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=3" />
+  <link rel="stylesheet" href="styles.css?v=4" />
 </head>
 <body>
   <!-- Auth / Login Gate -->
@@ -202,7 +202,7 @@
           </div>
 
           <!-- Toolbar -->
-          <div class="toolbar">
+          <div class="toolbar toolbar-sticky">
             <div class="toolbar-row">
               <div class="search-wrap">
                 <span class="search-icon">&#128269;</span>
@@ -322,7 +322,7 @@
             </div>
           </div>
 
-          <div class="toolbar">
+          <div class="toolbar toolbar-sticky below-header">
             <div class="toolbar-row filters-row">
               <div class="search-wrap">
                 <span class="search-icon">&#128269;</span>
@@ -560,11 +560,11 @@
           </div>
           <div class="form-row">
             <label class="field-label" for="editCity">City / Location</label>
-            <input type="text" id="editCity" />
+            <input type="text" id="editCity" list="dlCities" />
           </div>
           <div class="form-row">
             <label class="field-label" for="editModel">Chair Model Interested</label>
-            <input type="text" id="editModel" />
+            <input type="text" id="editModel" list="dlModels" />
           </div>
           <div class="form-row">
             <label class="field-label" for="editStatus">Follow-Up Status</label>
@@ -589,17 +589,17 @@
         <div class="form-grid-2">
           <div class="form-row">
             <label class="field-label" for="editBranch">Branch</label>
-            <input type="text" id="editBranch" placeholder="e.g. Indore" />
+            <input type="text" id="editBranch" list="dlBranches" placeholder="e.g. Indore" />
           </div>
           <div class="form-row">
             <label class="field-label" for="editSalesPerson">Sales Person</label>
-            <input type="text" id="editSalesPerson" placeholder="Assign owner…" />
+            <input type="text" id="editSalesPerson" list="dlSalesPersons" placeholder="Assign owner…" />
           </div>
         </div>
 
         <div class="form-row">
           <label class="field-label" for="editSource">Lead Source</label>
-          <input type="text" id="editSource" placeholder="e.g. WhatsApp / Meta Ads" />
+          <input type="text" id="editSource" list="dlSources" placeholder="e.g. WhatsApp / Meta Ads" />
         </div>
 
         <div class="form-row">
@@ -642,6 +642,13 @@
     </div>
   </div>
 
+  <!-- Autocomplete datalists populated from canonical values (prevents future typos) -->
+  <datalist id="dlModels"></datalist>
+  <datalist id="dlCities"></datalist>
+  <datalist id="dlBranches"></datalist>
+  <datalist id="dlSalesPersons"></datalist>
+  <datalist id="dlSources"></datalist>
+
   <!-- Hidden file input for CSV Import -->
   <input type="file" id="csvFileInput" accept=".csv,text/csv" hidden />
 
@@ -650,7 +657,7 @@
 
   <!-- Pinned Supabase JS v2 client -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
-  <script src="config.js?v=3"></script>
-  <script src="app.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="app.js?v=4"></script>
 </body>
 </html>

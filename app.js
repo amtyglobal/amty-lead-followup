@@ -107,6 +107,9 @@
     leadsPeriod: 'all',
     lostReasonFilter: '',
 
+    // In-memory canonical dictionaries (never mutate DB data)
+    dicts: null,
+
     currentLeadId: null,
     queueIds: [],
     realtimeChannel: null,
@@ -203,14 +206,324 @@
     if (label) label.textContent = text;
   }
 
-  function titleCaseCity(city) {
-    const s = String(city || '').trim();
-    if (!s) return 'Unknown City';
+  /* =====================================================================
+   * Case-Insensitive + Typo-Tolerant Canonical Normalization (In-Memory!)
+   * Never modifies database rows — merges variants in filters & analytics.
+   * ===================================================================== */
+  const MODEL_ALIASES = {
+    twister: 'Twister',
+    twisiter: 'Twister',
+    twistr: 'Twister',
+    twistor: 'Twister',
+    twistter: 'Twister',
+    spacewalker: 'Space Walker',
+    spacewalkr: 'Space Walker',
+    r6pro: 'R6 Pro',
+    r7pro: 'R7 Pro',
+    r8pro: 'R8 Pro',
+    r9pro: 'R9 Pro',
+    r10pro: 'R10 Pro',
+    q7pro: 'Q7 Pro',
+    rx5: 'RX5',
+    legmassager: 'Leg Massager',
+    massagechair: 'Massage Chair',
+  };
+
+  const CITY_ALIASES = {
+    indore: 'Indore',
+    indor: 'Indore',
+    ahemdabad: 'Ahmedabad',
+    ahmedabad: 'Ahmedabad',
+    ahmadabad: 'Ahmedabad',
+    mandsour: 'Mandsaur',
+    mandsaur: 'Mandsaur',
+    chhatisgarh: 'Chhattisgarh',
+    chhattisgarh: 'Chhattisgarh',
+    chattisgarh: 'Chhattisgarh',
+    cg: 'Chhattisgarh',
+    murena: 'Morena',
+    morena: 'Morena',
+    singrouli: 'Singrauli',
+    singrauli: 'Singrauli',
+    raipurbaster: 'Raipur Bastar',
+    raipurbastar: 'Raipur Bastar',
+    baster: 'Bastar',
+    bastar: 'Bastar',
+    gujrat: 'Gujarat',
+    gujarat: 'Gujarat',
+    rajsthan: 'Rajasthan',
+    rajasthan: 'Rajasthan',
+    neemuch: 'Neemuch',
+    nimuch: 'Neemuch',
+    khargone: 'Khargone',
+    khargon: 'Khargone',
+    sehore: 'Sehore',
+    sehor: 'Sehore',
+    ujjain: 'Ujjain',
+    bhopal: 'Bhopal',
+    dewas: 'Dewas',
+    gwalior: 'Gwalior',
+    jabalpur: 'Jabalpur',
+    ratlam: 'Ratlam',
+    satna: 'Satna',
+    khandwa: 'Khandwa',
+    shajapur: 'Shajapur',
+    badnagar: 'Badnagar',
+    sanawad: 'Sanawad',
+    mhow: 'Mhow',
+    jaipur: 'Jaipur',
+    kolkata: 'Kolkata',
+    mandla: 'Mandla',
+    umaria: 'Umaria',
+    alirajpur: 'Alirajpur',
+  };
+
+  function levenshtein(a, b) {
+    if (a === b) return 0;
+    const m = a.length;
+    const n = b.length;
+    if (!m) return n;
+    if (!n) return m;
+    if (Math.abs(m - n) > 2) return 3;
+    const dp = new Array(n + 1);
+    for (let j = 0; j <= n; j++) dp[j] = j;
+    for (let i = 1; i <= m; i++) {
+      let prev = dp[0];
+      dp[0] = i;
+      for (let j = 1; j <= n; j++) {
+        const tmp = dp[j];
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[j] = Math.min(dp[j] + 1, dp[j - 1] + 1, prev + cost);
+        prev = tmp;
+      }
+    }
+    return dp[n];
+  }
+
+  function baseTextKey(raw) {
+    return String(raw || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+  }
+
+  function smartTitleCase(raw) {
+    const s = String(raw || '').trim().replace(/\s+/g, ' ');
+    if (!s) return '';
     return s
       .toLowerCase()
-      .split(/\s+/)
-      .map((w) => (w ? w[0].toUpperCase() + w.slice(1) : ''))
+      .split(' ')
+      .map((w) => {
+        if (!w) return '';
+        if (/^[rqx]{1,2}\d+(pro)?$/i.test(w)) {
+          return w.replace(/pro$/i, ' Pro').toUpperCase().replace(/\sPRO$/, ' Pro');
+        }
+        return w[0].toUpperCase() + w.slice(1);
+      })
       .join(' ');
+  }
+
+  function buildCanonicalDictionary(rawValues, aliases = {}, allowFuzzy = true, fallbackLabel = '') {
+    const rawFreq = {}; // baseKey -> { count, label, variants: {raw:count} }
+    for (const val of rawValues) {
+      const cleaned = String(val || '').trim().replace(/\s+/g, ' ');
+      if (!cleaned) continue;
+      let key = baseTextKey(cleaned);
+      if (!key) continue;
+      const aliasedLabel = aliases[key];
+      if (aliasedLabel) {
+        key = baseTextKey(aliasedLabel);
+      }
+      if (!rawFreq[key]) {
+        rawFreq[key] = { count: 0, forcedLabel: aliasedLabel || null, variants: {} };
+      }
+      rawFreq[key].count += 1;
+      if (aliasedLabel) rawFreq[key].forcedLabel = aliasedLabel;
+      rawFreq[key].variants[cleaned] = (rawFreq[key].variants[cleaned] || 0) + 1;
+    }
+
+    // Sort by frequency desc (ties: shorter/cleaner first)
+    const keysSorted = Object.keys(rawFreq).sort(
+      (a, b) => rawFreq[b].count - rawFreq[a].count || a.length - b.length
+    );
+
+    const keyToCanonical = {};
+    const canonicalLabels = {};
+    const acceptedKeys = [];
+
+    for (const k of keysSorted) {
+      let target = k;
+      // Fuzzy merge for typo variants (skip codes with digits so R8 Pro != R9 Pro!)
+      if (allowFuzzy && k.length >= 5 && !/\d/.test(k)) {
+        for (const canon of acceptedKeys) {
+          if (canon.length < 5 || /\d/.test(canon)) continue;
+          const dist = levenshtein(k, canon);
+          const maxDist = Math.min(k.length, canon.length) >= 8 ? 2 : 1;
+          if (dist <= maxDist) {
+            target = canon;
+            break;
+          }
+        }
+      }
+      if (target === k) {
+        acceptedKeys.push(k);
+        const info = rawFreq[k];
+        if (info.forcedLabel) {
+          canonicalLabels[k] = info.forcedLabel;
+        } else {
+          const bestVariant = Object.entries(info.variants).sort((a, b) => b[1] - a[1])[0][0];
+          canonicalLabels[k] = smartTitleCase(bestVariant);
+        }
+      }
+      keyToCanonical[k] = target;
+    }
+
+    const keyOf = (raw) => {
+      const cleaned = String(raw || '').trim();
+      if (!cleaned) return '';
+      let k = baseTextKey(cleaned);
+      if (!k) return '';
+      if (aliases[k]) k = baseTextKey(aliases[k]);
+      return keyToCanonical[k] || k;
+    };
+
+    const labelOf = (raw) => {
+      const cleaned = String(raw || '').trim();
+      if (!cleaned) return fallbackLabel;
+      const ck = keyOf(cleaned);
+      return canonicalLabels[ck] || aliases[ck] || smartTitleCase(cleaned);
+    };
+
+    const labelForKey = (ck) => {
+      if (!ck) return fallbackLabel;
+      return canonicalLabels[ck] || aliases[ck] || smartTitleCase(ck);
+    };
+
+    const allOptions = () =>
+      acceptedKeys
+        .map((k) => ({ key: k, label: canonicalLabels[k] }))
+        .sort((a, b) => a.label.localeCompare(b.label));
+
+    return { keyOf, labelOf, labelForKey, allOptions };
+  }
+
+  function rebuildCanonicalDictionaries() {
+    const modelVals = [];
+    for (const l of state.leads) {
+      if (l.model) {
+        String(l.model)
+          .split(/[,/]+/)
+          .forEach((p) => {
+            const t = p.trim();
+            if (t) modelVals.push(t);
+          });
+      }
+    }
+    for (const item of state.customerItems) {
+      if (item.model_name) modelVals.push(item.model_name);
+    }
+
+    const cityVals = [
+      ...state.leads.map((l) => l.city),
+      ...state.customers.map((c) => c.city),
+    ];
+    const branchVals = [
+      ...state.leads.map((l) => l.branch),
+      ...state.customers.map((c) => c.branch),
+    ];
+    const salesVals = [
+      ...state.leads.map((l) => l.sales_person),
+      ...state.customers.map((c) => c.sales_person),
+    ];
+    const sourceVals = state.leads.map((l) => l.lead_source);
+    const statusVals = state.leads.map((l) => l.status);
+
+    state.dicts = {
+      model: buildCanonicalDictionary(modelVals, MODEL_ALIASES, true, 'Unspecified'),
+      city: buildCanonicalDictionary(cityVals, CITY_ALIASES, true, 'Unknown City'),
+      branch: buildCanonicalDictionary(branchVals, CITY_ALIASES, true, 'Unassigned'),
+      sales: buildCanonicalDictionary(salesVals, {}, true, 'Unassigned'),
+      source: buildCanonicalDictionary(sourceVals, {}, true, 'Unspecified'),
+      status: buildCanonicalDictionary(statusVals, {}, false, '(Blank)'),
+    };
+  }
+
+  function titleCaseCity(city) {
+    if (state.dicts?.city) return state.dicts.city.labelOf(city);
+    const s = String(city || '').trim();
+    if (!s) return 'Unknown City';
+    return smartTitleCase(s);
+  }
+
+  function canonicalModelLabel(raw) {
+    if (state.dicts?.model) return state.dicts.model.labelOf(raw);
+    return smartTitleCase(raw) || 'Unspecified';
+  }
+
+  function populateDatalists() {
+    if (!state.dicts) return;
+    const fill = (id, opts) => {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.innerHTML = opts.map((o) => `<option value="${esc(o.label)}"></option>`).join('');
+    };
+    fill('dlModels', state.dicts.model.allOptions());
+    fill('dlCities', state.dicts.city.allOptions());
+    fill('dlBranches', state.dicts.branch.allOptions());
+    fill('dlSalesPersons', state.dicts.sales.allOptions());
+    fill('dlSources', state.dicts.source.allOptions());
+  }
+
+  /* =====================================================================
+   * Sticky Offset Calculation & Top Synced Horizontal Scrollbars
+   * ===================================================================== */
+  function updateStickyOffsets() {
+    const topbar = document.querySelector('.topbar');
+    if (topbar) {
+      document.documentElement.style.setProperty('--topbar-h', `${Math.ceil(topbar.getBoundingClientRect().height)}px`);
+    }
+    const activeSec = document.querySelector('.view-section.active .section-header');
+    if (activeSec) {
+      document.documentElement.style.setProperty(
+        '--section-header-h',
+        `${Math.ceil(activeSec.getBoundingClientRect().height)}px`
+      );
+    }
+  }
+
+  function syncTopScrollbars() {
+    document.querySelectorAll('.table-wrap').forEach((wrap) => {
+      let topBar = wrap.previousElementSibling;
+      if (!topBar || !topBar.classList.contains('top-scrollbar-wrap')) {
+        topBar = document.createElement('div');
+        topBar.className = 'top-scrollbar-wrap';
+        const inner = document.createElement('div');
+        inner.className = 'top-scrollbar-inner';
+        topBar.appendChild(inner);
+        wrap.parentNode.insertBefore(topBar, wrap);
+
+        let syncing = false;
+        topBar.addEventListener('scroll', () => {
+          if (syncing) return;
+          syncing = true;
+          wrap.scrollLeft = topBar.scrollLeft;
+          syncing = false;
+        });
+        wrap.addEventListener('scroll', () => {
+          if (syncing) return;
+          syncing = true;
+          topBar.scrollLeft = wrap.scrollLeft;
+          syncing = false;
+        });
+      }
+      const inner = topBar.firstElementChild;
+      const needsScroll = wrap.scrollWidth > wrap.clientWidth + 2;
+      topBar.style.display = needsScroll ? 'block' : 'none';
+      if (needsScroll) {
+        inner.style.width = `${wrap.scrollWidth}px`;
+        topBar.scrollLeft = wrap.scrollLeft;
+      }
+    });
   }
 
   /* =====================================================================
@@ -391,10 +704,10 @@
       .map((part) => {
         const p = part.trim();
         if (!p) return '';
-        return p
-          .replace(/\br(\d+)\s*pro\b/gi, (_, n) => `R${n} Pro`)
-          .replace(/\b([rqx]{1,2})(\d+)\b/gi, (_, l, n) => `${l.toUpperCase()}${n}`)
-          .replace(/\bspace\s*walker\b/gi, 'Space Walker');
+        if (state.dicts?.model) return state.dicts.model.labelOf(p);
+        const k = baseTextKey(p);
+        if (MODEL_ALIASES[k]) return MODEL_ALIASES[k];
+        return smartTitleCase(p);
       })
       .filter(Boolean)
       .join(' / ');
@@ -403,8 +716,12 @@
   function splitModelsRaw(raw) {
     const parts = String(raw || '')
       .split(/[,/]+/)
-      .map((p) => formatModelName(p.trim()))
-      .filter((p) => p && p !== 'massage chair');
+      .map((p) => {
+        const t = p.trim();
+        if (!t) return '';
+        return state.dicts?.model ? state.dicts.model.labelOf(t) : formatModelName(t);
+      })
+      .filter((p) => p && p !== 'massage chair' && p !== 'Unspecified');
     return parts.length > 0 ? parts : [''];
   }
 
@@ -620,20 +937,21 @@
       if (state.filterStatus) {
         if (state.filterStatus === '__BLANK__') {
           if (l.status && l.status.trim()) return false;
-        } else if ((l.status || '').trim() !== state.filterStatus) {
+        } else if (state.dicts.status.keyOf(l.status) !== state.filterStatus) {
           return false;
         }
       }
-      if (
-        state.filterModel &&
-        !(l.model || '').toLowerCase().replace(/\s+/g, '').includes(state.filterModel.toLowerCase())
-      ) {
-        return false;
+      if (state.filterModel) {
+        const leadModelKeys = String(l.model || '')
+          .split(/[,/]+/)
+          .map((m) => state.dicts.model.keyOf(m))
+          .filter(Boolean);
+        if (!leadModelKeys.includes(state.filterModel)) return false;
       }
       if (state.filterSource) {
         if (state.filterSource === '__BLANK__') {
           if (l.lead_source && l.lead_source.trim()) return false;
-        } else if ((l.lead_source || '').trim() !== state.filterSource) {
+        } else if (state.dicts.source.keyOf(l.lead_source) !== state.filterSource) {
           return false;
         }
       }
@@ -710,52 +1028,36 @@
   }
 
   function populateFilterDropdowns() {
-    const statuses = new Set();
-    const sources = new Set();
-    const models = new Set();
-    let hasBlankStatus = false;
-    let hasBlankSource = false;
-
-    for (const l of state.leads) {
-      if (l.status && l.status.trim()) statuses.add(l.status.trim());
-      else hasBlankStatus = true;
-
-      if (l.lead_source && l.lead_source.trim()) sources.add(l.lead_source.trim());
-      else hasBlankSource = true;
-
-      if (l.model) {
-        l.model.split(/[,/]+/).forEach((m) => {
-          const clean = formatModelName(m.trim());
-          if (clean && clean !== 'massage chair') models.add(clean);
-        });
-      }
-    }
+    const hasBlankStatus = state.leads.some((l) => !l.status || !l.status.trim());
+    const hasBlankSource = state.leads.some((l) => !l.lead_source || !l.lead_source.trim());
 
     const statusEl = document.getElementById('filterStatus');
     const prevStatus = state.filterStatus;
     statusEl.innerHTML =
       '<option value="">All Statuses</option>' +
-      [...statuses].sort().map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('') +
+      state.dicts.status.allOptions().map((o) => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('') +
       (hasBlankStatus ? '<option value="__BLANK__">(Blank Status)</option>' : '');
-    statusEl.value = prevStatus;
+    if ([...statusEl.options].some((o) => o.value === prevStatus)) statusEl.value = prevStatus;
 
     const modelEl = document.getElementById('filterModel');
     const prevModel = state.filterModel;
     modelEl.innerHTML =
       '<option value="">All Models</option>' +
-      [...models].sort().map((m) => `<option value="${esc(m.toLowerCase().replace(/\s+/g, ''))}">${esc(m)}</option>`).join('');
+      state.dicts.model.allOptions().map((o) => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('');
     if ([...modelEl.options].some((o) => o.value === prevModel)) modelEl.value = prevModel;
 
     const sourceEl = document.getElementById('filterSource');
     const prevSource = state.filterSource;
     sourceEl.innerHTML =
       '<option value="">All Sources</option>' +
-      [...sources].sort().map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join('') +
+      state.dicts.source.allOptions().map((o) => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('') +
       (hasBlankSource ? '<option value="__BLANK__">(Blank Source)</option>' : '');
-    sourceEl.value = prevSource;
+    if ([...sourceEl.options].some((o) => o.value === prevSource)) sourceEl.value = prevSource;
   }
 
   function renderAll() {
+    rebuildCanonicalDictionaries();
+    populateDatalists();
     const phoneCounts = computePhoneCounts(state.leads);
     const overdueCount = getViewLeads(state.leads, 'overdue').length;
     const todayCount = getViewLeads(state.leads, 'today').length;
@@ -835,6 +1137,11 @@
     } else if (state.activeView === 'activity') {
       renderActivityView();
     }
+
+    requestAnimationFrame(() => {
+      updateStickyOffsets();
+      syncTopScrollbars();
+    });
   }
 
   /* =====================================================================
@@ -1472,10 +1779,10 @@
         <div class="form-grid-2">
           <div class="form-row"><label class="field-label">Customer Name *</label><input type="text" id="convName" value="${esc(src.name)}" /></div>
           <div class="form-row"><label class="field-label">Phone Number</label><input type="tel" id="convPhone" value="${esc(src.phone)}" /></div>
-          <div class="form-row"><label class="field-label">City / Location</label><input type="text" id="convCity" value="${esc(src.city)}" /></div>
+          <div class="form-row"><label class="field-label">City / Location</label><input type="text" id="convCity" list="dlCities" value="${esc(src.city)}" /></div>
           <div class="form-row"><label class="field-label">Sale Date *</label><input type="date" id="convDate" value="${esc(src.sale_date || getTodayIso())}" /></div>
-          <div class="form-row"><label class="field-label">Branch</label><input type="text" id="convBranch" value="${esc(src.branch)}" placeholder="e.g. Indore" /></div>
-          <div class="form-row"><label class="field-label">Sales Person</label><input type="text" id="convSales" value="${esc(src.sales_person)}" /></div>
+          <div class="form-row"><label class="field-label">Branch</label><input type="text" id="convBranch" list="dlBranches" value="${esc(src.branch)}" placeholder="e.g. Indore" /></div>
+          <div class="form-row"><label class="field-label">Sales Person</label><input type="text" id="convSales" list="dlSalesPersons" value="${esc(src.sales_person)}" /></div>
         </div>
 
         <div class="field-label" style="margin-top:4px;">
@@ -1532,7 +1839,7 @@
         .map(
           (item, idx) => `
           <div class="item-row" data-idx="${idx}">
-            <input type="text" data-field="model_name" value="${esc(item.model_name)}" placeholder="e.g. R8 Pro" />
+            <input type="text" data-field="model_name" list="dlModels" value="${esc(item.model_name)}" placeholder="e.g. R8 Pro" />
             <input type="text" data-field="quantity" inputmode="numeric" value="${esc(item.quantity)}" />
             <input type="text" data-field="unit_price" inputmode="decimal" value="${esc(item.unit_price)}" placeholder="₹ price" />
             <button type="button" class="icon-btn" data-remove="${idx}" title="Remove" ${items.length <= 1 ? 'disabled style="opacity:0.3;"' : ''}>&times;</button>
@@ -1691,18 +1998,28 @@
       getAvailableSaleYears().map((y) => `<option value="${y}">${y}</option>`).join('');
     yearEl.value = state.custFilterYear;
 
-    const cities = [...new Set(state.customers.map((c) => titleCaseCity(c.city)))].sort();
+    const cityMapCust = new Map();
+    for (const c of state.customers) {
+      const ck = state.dicts.city.keyOf(c.city);
+      if (ck) cityMapCust.set(ck, state.dicts.city.labelForKey(ck));
+    }
     const cityEl = document.getElementById('custFilterCity');
     cityEl.innerHTML =
       '<option value="">All Cities</option>' +
-      cities.map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+      [...cityMapCust.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([k, lbl]) => `<option value="${esc(k)}">${esc(lbl)}</option>`).join('');
     cityEl.value = state.custFilterCity;
 
-    const models = [...new Set(state.customerItems.map((i) => i.model_name).filter(Boolean))].sort();
+    const modelMapCust = new Map();
+    for (const i of state.customerItems) {
+      const mk = state.dicts.model.keyOf(i.model_name);
+      if (mk) modelMapCust.set(mk, state.dicts.model.labelForKey(mk));
+    }
     const modelEl = document.getElementById('custFilterModel');
     modelEl.innerHTML =
       '<option value="">All Models</option>' +
-      models.map((m) => `<option value="${esc(m)}">${esc(m)}</option>`).join('');
+      [...modelMapCust.entries()].sort((a, b) => a[1].localeCompare(b[1]))
+        .map(([k, lbl]) => `<option value="${esc(k)}">${esc(lbl)}</option>`).join('');
     modelEl.value = state.custFilterModel;
 
     // Filter
@@ -1710,9 +2027,9 @@
     const filtered = state.customers.filter((c) => {
       if (state.custFilterYear && !(c.sale_date || '').startsWith(state.custFilterYear)) return false;
       if (state.custFilterMonth && (c.sale_date || '').slice(5, 7) !== state.custFilterMonth) return false;
-      if (state.custFilterCity && titleCaseCity(c.city) !== state.custFilterCity) return false;
+      if (state.custFilterCity && state.dicts.city.keyOf(c.city) !== state.custFilterCity) return false;
       const items = getItemsForCustomer(c.id);
-      if (state.custFilterModel && !items.some((i) => i.model_name === state.custFilterModel)) return false;
+      if (state.custFilterModel && !items.some((i) => state.dicts.model.keyOf(i.model_name) === state.custFilterModel)) return false;
       if (q) {
         const modelsTxt = items.map((i) => i.model_name).join(' ');
         const hay = `${c.customer_name} ${c.phone} ${c.city} ${c.branch} ${c.sales_person} ${modelsTxt} ${c.notes}`.toLowerCase();
@@ -1799,7 +2116,7 @@
       })
       .join('');
     const labels = points.map((p) => `<div class="col-chart-label">${esc(p.label)}</div>`).join('');
-    return `<div class="col-chart">${bars}</div><div class="col-chart-labels">${labels}</div>`;
+    return `<div class="col-chart-wrap"><div class="col-chart">${bars}</div><div class="col-chart-labels">${labels}</div></div>`;
   }
 
   function renderHBarList(rows, colorClass = '', emptyText = 'No data yet for this period.') {
@@ -1883,10 +2200,10 @@
       .filter((c) => (c.sale_date || '').startsWith(thisYear))
       .reduce((a, c) => a + Number(c.total_amount || 0), 0);
 
-    // Model aggregation in period
+    // Model aggregation in period (canonical case-insensitive + typo-tolerant!)
     const modelMap = {};
     for (const item of periodItems) {
-      const m = item.model_name || 'Unknown';
+      const m = canonicalModelLabel(item.model_name);
       if (!modelMap[m]) modelMap[m] = { units: 0, rev: 0 };
       const qty = Number(item.quantity || 1);
       modelMap[m].units += qty;
@@ -1918,10 +2235,10 @@
         stat: `${d.count} cust · ${d.units} unit${d.units === 1 ? '' : 's'} · ${formatINR(d.rev)}`,
       }));
 
-    // Salesperson aggregation
+    // Salesperson aggregation (canonical case-insensitive)
     const spMap = {};
     for (const c of periodCustomers) {
-      const sp = c.sales_person?.trim() || 'Unassigned';
+      const sp = c.sales_person?.trim() ? state.dicts.sales.labelOf(c.sales_person) : 'Unassigned';
       if (!spMap[sp]) spMap[sp] = { count: 0, units: 0, rev: 0 };
       spMap[sp].count += 1;
       spMap[sp].units += Number(c.total_quantity || 0);
@@ -1940,7 +2257,9 @@
     const srcMap = {};
     for (const c of periodCustomers) {
       const linked = c.lead_id ? leadById.get(c.lead_id) : null;
-      const src = linked?.lead_source?.trim() || (c.lead_id ? 'Unknown Source' : 'Direct / Walk-in');
+      const src = linked?.lead_source?.trim()
+        ? state.dicts.source.labelOf(linked.lead_source)
+        : c.lead_id ? 'Unknown Source' : 'Direct / Walk-in';
       if (!srcMap[src]) srcMap[src] = { count: 0, rev: 0 };
       srcMap[src].count += 1;
       srcMap[src].rev += Number(c.total_amount || 0);
@@ -2133,7 +2452,7 @@
     // Status funnel
     const statusMap = {};
     for (const l of leads) {
-      const s = l.status?.trim() || '(Blank)';
+      const s = l.status?.trim() ? state.dicts.status.labelOf(l.status) : '(Blank)';
       statusMap[s] = (statusMap[s] || 0) + 1;
     }
     const statusRows = Object.entries(statusMap)
@@ -2219,10 +2538,10 @@
         stat: `${d.total} leads · ${d.won} won · ${d.lost} lost`,
       }));
 
-    // Lead source breakdown
+    // Lead source breakdown (canonical case-insensitive)
     const srcMap = {};
     for (const l of leads) {
-      const s = l.lead_source?.trim() || 'Unspecified';
+      const s = l.lead_source?.trim() ? state.dicts.source.labelOf(l.lead_source) : 'Unspecified';
       if (!srcMap[s]) srcMap[s] = { total: 0, won: 0, lost: 0 };
       srcMap[s].total += 1;
       if (getEffectiveStage(l) === 'won') srcMap[s].won += 1;
@@ -2831,8 +3150,8 @@
         <div class="form-grid-2">
           <div class="form-row"><label class="field-label">Customer Name *</label><input type="text" id="mLeadName" /></div>
           <div class="form-row"><label class="field-label">Phone Number *</label><input type="tel" id="mLeadPhone" placeholder="10 digits" /></div>
-          <div class="form-row"><label class="field-label">City</label><input type="text" id="mLeadCity" /></div>
-          <div class="form-row"><label class="field-label">Chair Model</label><input type="text" id="mLeadModel" placeholder="e.g. R8, Q7" /></div>
+          <div class="form-row"><label class="field-label">City</label><input type="text" id="mLeadCity" list="dlCities" /></div>
+          <div class="form-row"><label class="field-label">Chair Model</label><input type="text" id="mLeadModel" list="dlModels" placeholder="e.g. R8, Q7" /></div>
           <div class="form-row"><label class="field-label">Next Follow-Up Date</label><input type="date" id="mLeadDate" value="${getTodayIso()}" /></div>
           <div class="form-row">
             <label class="field-label">Status</label>
@@ -2840,8 +3159,8 @@
               ${STANDARD_STATUSES.filter((s) => !s.startsWith('Closed')).map((s) => `<option>${esc(s)}</option>`).join('')}
             </select>
           </div>
-          <div class="form-row"><label class="field-label">Lead Source</label><input type="text" id="mLeadSource" value="WhatsApp / Meta Ads" /></div>
-          <div class="form-row"><label class="field-label">Sales Person</label><input type="text" id="mLeadSales" /></div>
+          <div class="form-row"><label class="field-label">Lead Source</label><input type="text" id="mLeadSource" list="dlSources" value="WhatsApp / Meta Ads" /></div>
+          <div class="form-row"><label class="field-label">Sales Person</label><input type="text" id="mLeadSales" list="dlSalesPersons" /></div>
         </div>
         <div class="form-row"><label class="field-label">Notes / Remarks</label><textarea id="mLeadNotes" rows="3"></textarea></div>
       `,
@@ -3185,6 +3504,10 @@
    * Events
    * ===================================================================== */
   function bindEvents() {
+    window.addEventListener('resize', () => {
+      updateStickyOffsets();
+      syncTopScrollbars();
+    });
     document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const email = document.getElementById('loginEmail').value.trim();
@@ -3291,12 +3614,12 @@
     document.getElementById('jumpToSalesAnalyticsBtn').addEventListener('click', () => { state.activeView = 'sales-analytics'; renderAll(); });
     document.getElementById('jumpToCustomersBtn').addEventListener('click', () => { state.activeView = 'sales'; renderAll(); });
 
-    document.getElementById('custSearchInput').addEventListener('input', (e) => { state.custSearch = e.target.value; renderSalesCustomersView(); });
-    document.getElementById('custFilterYear').addEventListener('change', (e) => { state.custFilterYear = e.target.value; renderSalesCustomersView(); });
-    document.getElementById('custFilterMonth').addEventListener('change', (e) => { state.custFilterMonth = e.target.value; renderSalesCustomersView(); });
-    document.getElementById('custFilterCity').addEventListener('change', (e) => { state.custFilterCity = e.target.value; renderSalesCustomersView(); });
-    document.getElementById('custFilterModel').addEventListener('change', (e) => { state.custFilterModel = e.target.value; renderSalesCustomersView(); });
-    document.getElementById('custSortBy').addEventListener('change', (e) => { state.custSortBy = e.target.value; renderSalesCustomersView(); });
+    document.getElementById('custSearchInput').addEventListener('input', (e) => { state.custSearch = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
+    document.getElementById('custFilterYear').addEventListener('change', (e) => { state.custFilterYear = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
+    document.getElementById('custFilterMonth').addEventListener('change', (e) => { state.custFilterMonth = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
+    document.getElementById('custFilterCity').addEventListener('change', (e) => { state.custFilterCity = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
+    document.getElementById('custFilterModel').addEventListener('change', (e) => { state.custFilterModel = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
+    document.getElementById('custSortBy').addEventListener('change', (e) => { state.custSortBy = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
 
     document.getElementById('customersTableBody').addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-cust-action]');
