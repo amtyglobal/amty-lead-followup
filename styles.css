@@ -1817,3 +1817,370 @@ textarea {
     grid-template-columns: 1fr 0.6fr 0.9fr auto;
   }
 }
+
+/* =====================================================================
+ * v4 Improvements: Sticky Headers/Toolbars & Always-Visible Scrollbars
+ * ===================================================================== */
+:root {
+  --topbar-h: 64px;
+}
+
+.main-area {
+  min-width: 0;
+  overflow-x: clip;
+}
+
+.topbar {
+  min-height: var(--topbar-h);
+  position: sticky;
+  top: 0;
+  z-index: 30;
+}
+
+/* Sticky section headers (keeps View Sales Analysis / Export / Add Direct Sale / Period dropdowns visible) */
+.section-header {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 18;
+  background: var(--bg);
+  padding: 12px 0 10px;
+  margin-top: -12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(228, 231, 236, 0.85);
+}
+
+/* Sticky search & filter toolbar */
+.toolbar-sticky {
+  position: sticky;
+  top: var(--topbar-h);
+  z-index: 15;
+  box-shadow: 0 3px 10px rgba(16, 24, 40, 0.06);
+}
+.toolbar-sticky.below-header {
+  top: calc(var(--topbar-h) + var(--section-header-h, 74px));
+}
+
+/* Viewport-bounded table scroll so horizontal scrollbar is ALWAYS visible on screen! */
+.table-card {
+  overflow: visible;
+}
+.table-meta {
+  border-radius: var(--radius-md) var(--radius-md) 0 0;
+}
+.top-scrollbar-wrap {
+  overflow-x: auto;
+  overflow-y: hidden;
+  height: 16px;
+  background: #f2f4f7;
+  border-bottom: 1px solid var(--border);
+  scrollbar-width: auto;
+  scrollbar-color: #667085 #eaecf0;
+}
+.top-scrollbar-inner {
+  height: 1px;
+}
+.top-scrollbar-wrap::-webkit-scrollbar {
+  height: 12px;
+}
+.top-scrollbar-wrap::-webkit-scrollbar-track {
+  background: #eaecf0;
+}
+.top-scrollbar-wrap::-webkit-scrollbar-thumb {
+  background: #98a2b3;
+  border-radius: 6px;
+  border: 2px solid #eaecf0;
+}
+.top-scrollbar-wrap::-webkit-scrollbar-thumb:hover {
+  background: #667085;
+}
+
+.table-wrap {
+  overflow-x: auto;
+  overflow-y: auto;
+  max-height: calc(100dvh - 250px);
+  min-height: 220px;
+  scrollbar-width: auto;
+  scrollbar-color: #667085 #eaecf0;
+  border-radius: 0 0 var(--radius-md) var(--radius-md);
+}
+.table-wrap::-webkit-scrollbar {
+  height: 12px;
+  width: 11px;
+}
+.table-wrap::-webkit-scrollbar-track {
+  background: #eaecf0;
+}
+.table-wrap::-webkit-scrollbar-thumb {
+  background: #98a2b3;
+  border-radius: 6px;
+  border: 2px solid #eaecf0;
+}
+.table-wrap::-webkit-scrollbar-thumb:hover {
+  background: #667085;
+}
+
+/* Keep table header pinned while scrolling rows vertically */
+.leads-table thead th,
+.diff-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  background: var(--surface);
+  box-shadow: 0 1px 0 var(--border);
+}
+
+/* Always-visible subtle page scrollbar */
+html, body {
+  scrollbar-width: auto;
+  scrollbar-color: #98a2b3 #f2f4f7;
+}
+
+/* Smaller screens: topbar wraps taller, keep sticky safe without blocking view */
+@media (max-width: 900px) {
+  .toolbar-sticky,
+  .toolbar-sticky.below-header {
+    position: static;
+  }
+  .section-header {
+    position: sticky;
+    top: var(--topbar-h);
+    padding: 8px 0;
+  }
+  .table-wrap {
+    max-height: 68dvh;
+  }
+}
+
+.col-chart-wrap {
+  overflow-x: auto;
+  scrollbar-width: auto;
+  scrollbar-color: #98a2b3 #eaecf0;
+}
+.col-chart-wrap::-webkit-scrollbar {
+  height: 10px;
+}
+.col-chart-wrap::-webkit-scrollbar-track {
+  background: #eaecf0;
+  border-radius: 6px;
+}
+.col-chart-wrap::-webkit-scrollbar-thumb {
+  background: #98a2b3;
+  border-radius: 6px;
+}
+
+/* =====================================================================
+ * v5 Layout Polish: Natural Page Flow, Compact Toolbars & Mobile Cards
+ * ===================================================================== */
+
+/* Unstick section headers & toolbars so full screen belongs to the data */
+.section-header {
+  position: static;
+  background: transparent;
+  padding: 0;
+  margin-top: 0;
+  margin-bottom: 14px;
+  border-bottom: none;
+}
+
+.toolbar-sticky,
+.toolbar-sticky.below-header {
+  position: static;
+  box-shadow: var(--shadow-sm);
+}
+
+/* Compact desktop toolbar */
+.toolbar-compact {
+  padding: 9px 12px;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.toolbar-compact .search-wrap input {
+  padding: 7px 30px 7px 32px;
+  font-size: 13px;
+}
+.toolbar-compact .select-sm {
+  padding: 5px 8px;
+  font-size: 12px;
+}
+.toolbar-compact .checkbox-pill {
+  padding: 4px 9px;
+  font-size: 12px;
+}
+.toolbar-compact .filter-chip {
+  padding: 3px 9px;
+  font-size: 11.5px;
+}
+
+/* Make tables flow naturally as an integral part of the page — NO inner vertical scroll box! */
+.content {
+  padding: 16px 20px 48px;
+  max-width: 100%;
+}
+
+.table-card {
+  overflow: hidden;
+}
+
+.table-wrap {
+  max-height: none;
+  min-height: 0;
+  overflow-y: visible;
+  overflow-x: auto;
+  border-radius: 0;
+}
+
+/* Fit all table columns cleanly across desktop widths without unnecessary horizontal scroll */
+.leads-table {
+  min-width: 0;
+  width: 100%;
+  table-layout: auto;
+}
+.leads-table th {
+  padding: 9px 10px;
+  font-size: 11px;
+  position: static;
+  box-shadow: none;
+  background: var(--surface-alt);
+}
+.leads-table td {
+  padding: 10px 10px;
+  font-size: 12.5px;
+  word-break: break-word;
+}
+.leads-table .notes-text {
+  max-width: 280px;
+  line-height: 1.38;
+}
+.diff-table thead th {
+  position: static;
+  box-shadow: none;
+  background: var(--surface-alt);
+}
+.diff-table th, .diff-table td {
+  padding: 9px 11px;
+}
+
+/* Topbar: keep slim and crisp */
+.topbar {
+  padding: 10px 20px;
+}
+
+/* Compact KPI strip on desktop */
+.kpi-grid {
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.kpi-card {
+  padding: 10px 14px;
+}
+.kpi-value {
+  font-size: 22px;
+}
+
+/* Subtle Floating Back-to-Top Button */
+.back-to-top {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 35;
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  color: var(--brand);
+  font-weight: 700;
+  font-size: 12.5px;
+  padding: 8px 13px;
+  border-radius: 99px;
+  box-shadow: var(--shadow-md);
+  cursor: pointer;
+  transition: transform 0.12s, background 0.12s;
+}
+.back-to-top:hover {
+  background: var(--brand-soft);
+  transform: translateY(-1px);
+}
+
+/* Responsive Mobile Card Layout — zero horizontal scroll on phones! */
+@media (max-width: 760px) {
+  .content {
+    padding: 12px 12px 64px;
+  }
+  .topbar {
+    padding: 10px 12px;
+  }
+  .top-scrollbar-wrap {
+    display: none !important;
+  }
+  .leads-table thead {
+    display: none;
+  }
+  .leads-table,
+  .leads-table tbody,
+  .leads-table tr,
+  .leads-table td {
+    display: block;
+    width: 100%;
+  }
+  .leads-table tbody tr {
+    padding: 12px 14px;
+    border-bottom: 6px solid var(--bg);
+    background: var(--surface);
+  }
+  .leads-table tbody tr.row-sent {
+    background: #f6fef9;
+  }
+  .leads-table td {
+    padding: 4px 0;
+    border: none;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 10px;
+  }
+  .leads-table td::before {
+    content: attr(data-label);
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text-subtle);
+    text-transform: uppercase;
+    flex-shrink: 0;
+    min-width: 76px;
+  }
+  .leads-table td:first-child {
+    display: block;
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--border);
+  }
+  .leads-table td:first-child::before,
+  .leads-table td.col-actions::before {
+    display: none;
+  }
+  .leads-table td > * {
+    text-align: right;
+  }
+  .leads-table td:first-child > *,
+  .leads-table td .tag-row,
+  .leads-table td .notes-text {
+    text-align: left;
+  }
+  .leads-table td.col-actions {
+    padding-top: 8px;
+    margin-top: 6px;
+    border-top: 1px dashed var(--border);
+    justify-content: flex-end;
+  }
+  .leads-table td.col-actions .row-actions {
+    width: 100%;
+    justify-content: stretch;
+  }
+  .leads-table td.col-actions .row-actions .btn {
+    flex: 1;
+  }
+  .leads-table .notes-text {
+    max-width: none;
+  }
+  .back-to-top {
+    right: 14px;
+    bottom: 14px;
+  }
+}
