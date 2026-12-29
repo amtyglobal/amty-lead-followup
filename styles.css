@@ -2184,3 +2184,101 @@ html, body {
     bottom: 14px;
   }
 }
+
+/* =====================================================================
+ * v6 Table & Responsive Orientation Polish (Desktop + Portrait + Landscape)
+ * ===================================================================== */
+
+/* Collapse sidebar slightly earlier so landscape phones & small laptops get full width */
+@media (max-width: 960px) {
+  .sidebar {
+    position: fixed;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    box-shadow: var(--shadow-lg);
+  }
+  .sidebar.open {
+    transform: translateX(0);
+  }
+  .sidebar-close, .menu-btn {
+    display: grid;
+  }
+}
+
+/* Clean desktop/tablet table column fitting: never chop normal words mid-letter */
+.leads-table td,
+.leads-table th,
+.diff-table td,
+.diff-table th {
+  word-break: normal;
+  overflow-wrap: break-word;
+  vertical-align: top;
+}
+
+.leads-table th,
+.diff-table th {
+  white-space: nowrap;
+}
+
+.leads-table .phone-cell {
+  white-space: nowrap;
+}
+
+.leads-table .notes-text {
+  max-width: 300px;
+  min-width: 140px;
+  white-space: normal;
+}
+
+/* Ensure tables never squish columns into unreadable 1-char strips on medium/landscape screens */
+@media (min-width: 761px) {
+  .leads-table {
+    min-width: 760px;
+  }
+  .diff-table {
+    min-width: 600px;
+  }
+}
+
+/* Fix mobile card alignment: grid 92px label + 1fr content so multi-line cells stack cleanly */
+@media (max-width: 760px) {
+  .leads-table td {
+    display: grid;
+    grid-template-columns: 92px minmax(0, 1fr);
+    align-items: start;
+    gap: 4px 10px;
+    padding: 5px 0;
+  }
+  .leads-table td::before {
+    grid-column: 1;
+    padding-top: 2px;
+  }
+  .leads-table td > * {
+    grid-column: 2;
+    text-align: left;
+    justify-self: start;
+  }
+  .leads-table td:first-child {
+    display: block;
+    padding-bottom: 8px;
+    margin-bottom: 4px;
+  }
+  .leads-table td.col-actions {
+    display: flex;
+    justify-content: stretch;
+  }
+  .leads-table .notes-text {
+    min-width: 0;
+    max-width: none;
+  }
+}
+
+/* Landscape phone optimization (short viewport height) */
+@media (max-height: 520px) and (orientation: landscape) {
+  .topbar {
+    position: static;
+  }
+  .kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
