@@ -38,8 +38,7 @@
     'Other',
   ];
 
-  const GOOGLE_REVIEW_URL =
-    'https://www.google.com/search?sca_esv=251425ae7a258783&sxsrf=AKL5yDjN4_AiWSEZSap_lv4Iu5PrJFdteQ:1798888254224&q=amty+global+indore+reviews&si=AE1YtOqiKPb2pdLXAi8quZ9vbH4aVq_aX8-3H9iFBLpRNK95c8Wp691r973LSkjytWcT-ERQQx1z2YNb5qt2zdbXLyP2v-0OWwb40KCjDJbcAqDwov5q4EAwUeKPZeju0WHu2Hbl5ahUDpifMNDIlnhZWN9M2yKRVA%3D%3D&sa=X&sqi=2&ved=2ahUKEwj-pIj7xIKZAxUaTWwGHd2NNB4QyNoBKAB6BAgdEAA&ictx=1&biw=1024&bih=444&dpr=1.88#';
+  const GOOGLE_REVIEW_URL = 'https://g.page/r/CZfTXMdvFMUFEBM/review';
 
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTH_FULL = [
