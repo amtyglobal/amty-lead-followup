@@ -1082,9 +1082,9 @@
     const healthCount = state.leads.filter((l) => getLeadIssues(l, phoneCounts).length > 0).length;
 
     const thisMonthPrefix = getTodayIso().slice(0, 7);
-    const monthRevenue = state.customers
-      .filter((c) => (c.sale_date || '').startsWith(thisMonthPrefix))
-      .reduce((acc, c) => acc + Number(c.total_amount || 0), 0);
+    const monthCustomers = state.customers.filter((c) => (c.sale_date || '').startsWith(thisMonthPrefix));
+    const monthRevenue = monthCustomers.reduce((acc, c) => acc + Number(c.total_amount || 0), 0);
+    const totalRevenueAll = state.customers.reduce((acc, c) => acc + Number(c.total_amount || 0), 0);
 
     setText('count-overdue', overdueCount);
     setText('count-today', todayCount);
@@ -1102,8 +1102,8 @@
     setText('kpi-today', todayCount);
     setText('kpi-tomorrow', tomorrowCount);
     setText('kpi-sent', sentCount);
-    setText('kpi-customers', state.customers.length);
-    setText('kpi-month-sale', `${formatINRShort(monthRevenue)} this month`);
+    setText('kpi-customers', monthCustomers.length);
+    setText('kpi-month-sale', `${formatINRShort(monthRevenue)} this mo · ${formatINRShort(totalRevenueAll)} total`);
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === state.activeView);
@@ -2113,15 +2113,12 @@
     const thisMonth = today.slice(0, 7);
     const thisYear = today.slice(0, 4);
 
-    const monthCust = state.customers.filter((c) => (c.sale_date || '').startsWith(thisMonth));
-    const yearCust = state.customers.filter((c) => (c.sale_date || '').startsWith(thisYear));
+    const selectedYear = state.custFilterYear || thisYear;
+    const yearCust = state.customers.filter((c) => (c.sale_date || '').startsWith(selectedYear));
     const allAmt = state.customers.reduce((a, c) => a + Number(c.total_amount || 0), 0);
     const allQty = state.customers.reduce((a, c) => a + Number(c.total_quantity || 0), 0);
-    const monthAmt = monthCust.reduce((a, c) => a + Number(c.total_amount || 0), 0);
-    const monthQty = monthCust.reduce((a, c) => a + Number(c.total_quantity || 0), 0);
     const yearAmt = yearCust.reduce((a, c) => a + Number(c.total_amount || 0), 0);
     const yearQty = yearCust.reduce((a, c) => a + Number(c.total_quantity || 0), 0);
-    const aov = state.customers.length ? allAmt / state.customers.length : 0;
 
     document.getElementById('cust-kpi-count').textContent = state.customers.length;
     document.getElementById('cust-kpi-units').textContent = `${allQty} total chair${allQty === 1 ? '' : 's'} sold`;
@@ -2440,12 +2437,22 @@
         stat: `${d.count} cust · ${formatINR(d.rev)}`,
       }));
 
-    // Monthly Sales Chart for selected year
-    const chartYear = state.salesPeriod === 'last_year' ? String(Number(thisYear) - 1) : state.salesYear;
+    // Monthly Sales Chart for selected year (respects Sales Person filter!)
+    const chartYear =
+      state.salesPeriod === 'last_year'
+        ? String(Number(thisYear) - 1)
+        : state.salesPeriod === 'last_month'
+        ? (() => {
+            const d = new Date();
+            d.setDate(1);
+            d.setMonth(d.getMonth() - 1);
+            return String(d.getFullYear());
+          })()
+        : state.salesYear;
     const monthly = MONTH_NAMES.map((m, idx) => {
       const mm = String(idx + 1).padStart(2, '0');
       const prefix = `${chartYear}-${mm}`;
-      const rows = state.customers.filter((c) => (c.sale_date || '').startsWith(prefix));
+      const rows = scopedCustomers.filter((c) => (c.sale_date || '').startsWith(prefix));
       const rev = rows.reduce((a, c) => a + Number(c.total_amount || 0), 0);
       const units = rows.reduce((a, c) => a + Number(c.total_quantity || 0), 0);
       return {
@@ -2583,14 +2590,16 @@
     const last30 = addDaysIso(today, -30);
     const last7 = addDaysIso(today, -7);
 
-    const refIso = (l) => (l.created_at ? l.created_at.slice(0, 10) : '');
+    // Filter by scheduled follow-up date (falling back to outcome_at / created_at if no follow-up date)
+    const refIso = (l) =>
+      l.next_follow_up_date || (l.outcome_at ? l.outcome_at.slice(0, 10) : l.created_at ? l.created_at.slice(0, 10) : '');
     switch (state.leadsPeriod) {
       case 'this_month':
         return leads.filter((l) => refIso(l).startsWith(thisMonth));
       case 'last_30':
-        return leads.filter((l) => refIso(l) >= last30);
+        return leads.filter((l) => refIso(l) >= last30 && refIso(l) <= today);
       case 'last_7':
-        return leads.filter((l) => refIso(l) >= last7);
+        return leads.filter((l) => refIso(l) >= last7 && refIso(l) <= today);
       case 'this_year':
         return leads.filter((l) => refIso(l).startsWith(thisYear));
       case 'all':
@@ -2602,15 +2611,18 @@
   function renderLeadsAnalyticsView() {
     const leads = filterLeadsByPeriod(state.leads);
     const active = leads.filter(isActiveLead);
-    const won = leads.filter((l) => getEffectiveStage(l) === 'won');
+    const leadsWon = leads.filter((l) => getEffectiveStage(l) === 'won');
+    const directSales = filterCustomersByPeriod(state.customers.filter((c) => !c.lead_id));
+    const wonCount = leadsWon.length + directSales.length;
     const lost = leads.filter((l) => getEffectiveStage(l) === 'lost');
     const today = getTodayIso();
     const overdue = active.filter((l) => l.next_follow_up_date && l.next_follow_up_date < today);
     const dueToday = active.filter((l) => l.next_follow_up_date === today);
 
-    const convRate = leads.length ? ((won.length / leads.length) * 100).toFixed(1) : '0.0';
-    const closedTotal = won.length + lost.length;
-    const winRate = closedTotal ? ((won.length / closedTotal) * 100).toFixed(1) : '—';
+    const totalBase = leads.length + directSales.length;
+    const convRate = totalBase ? ((wonCount / totalBase) * 100).toFixed(1) : '0.0';
+    const closedTotal = wonCount + lost.length;
+    const winRate = closedTotal ? ((wonCount / closedTotal) * 100).toFixed(1) : '—';
 
     // Contacted vs Never Messaged (among active leads)
     const contactedIds = new Set(state.sentLog.map((s) => s.lead_id));
@@ -2762,8 +2774,8 @@
         </div>
         <div class="kpi-card static-card">
           <div class="kpi-label">Closed - Won</div>
-          <div class="kpi-value text-green">${won.length}</div>
-          <div class="kpi-hint">Conversion: ${convRate}%</div>
+          <div class="kpi-value text-green">${wonCount}</div>
+          <div class="kpi-hint">Conversion: ${convRate}%${directSales.length ? ` (${directSales.length} direct)` : ''}</div>
         </div>
         <div class="kpi-card static-card">
           <div class="kpi-label">Closed - Lost</div>
@@ -3792,7 +3804,23 @@
     document.getElementById('jumpToCustomersBtn').addEventListener('click', () => { state.activeView = 'sales'; renderAll(); });
 
     document.getElementById('custSearchInput').addEventListener('input', (e) => { state.custSearch = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
-    document.getElementById('custFilterYear').addEventListener('change', (e) => { state.custFilterYear = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
+    document.getElementById('custFilterYear').addEventListener('change', (e) => {
+      state.custFilterYear = e.target.value;
+      // If current month has no sales in the newly picked year, auto-switch month to All Months
+      if (state.custFilterMonth) {
+        const hasMatch = state.customers.some(
+          (c) =>
+            (!state.custFilterYear || (c.sale_date || '').startsWith(state.custFilterYear)) &&
+            (c.sale_date || '').slice(5, 7) === state.custFilterMonth
+        );
+        if (!hasMatch) {
+          state.custFilterMonth = '';
+          document.getElementById('custFilterMonth').value = '';
+        }
+      }
+      renderSalesCustomersView();
+      requestAnimationFrame(syncTopScrollbars);
+    });
     document.getElementById('custFilterMonth').addEventListener('change', (e) => { state.custFilterMonth = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
     document.getElementById('custFilterCity').addEventListener('change', (e) => { state.custFilterCity = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
     document.getElementById('custFilterModel').addEventListener('change', (e) => { state.custFilterModel = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
