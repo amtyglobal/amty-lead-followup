@@ -567,9 +567,15 @@
 
       if (!state.hasPickedInitialView) {
         state.hasPickedInitialView = true;
-        const overdue = getViewLeads(state.leads, 'overdue').length;
-        const today = getViewLeads(state.leads, 'today').length;
-        state.activeView = overdue > 0 ? 'overdue' : today > 0 ? 'today' : 'tomorrow';
+        const hashView = window.location.hash.replace(/^#/, '');
+        if (hashView && VIEW_TITLES[hashView]) {
+          state.activeView = hashView;
+        } else {
+          const overdue = getViewLeads(state.leads, 'overdue').length;
+          const today = getViewLeads(state.leads, 'today').length;
+          state.activeView = overdue > 0 ? 'overdue' : today > 0 ? 'today' : 'tomorrow';
+          history.replaceState(null, '', '#' + state.activeView);
+        }
       }
 
       setSyncState('online', `Live • ${state.leads.length} leads`);
@@ -2120,21 +2126,14 @@
     const yearAmt = yearCust.reduce((a, c) => a + Number(c.total_amount || 0), 0);
     const yearQty = yearCust.reduce((a, c) => a + Number(c.total_quantity || 0), 0);
 
-    document.getElementById('cust-kpi-count').textContent = state.customers.length;
-    document.getElementById('cust-kpi-units').textContent = `${allQty} total chair${allQty === 1 ? '' : 's'} sold`;
-    document.getElementById('cust-kpi-month').textContent = formatINR(monthAmt);
-    document.getElementById('cust-kpi-month-units').textContent = `${monthQty} unit${monthQty === 1 ? '' : 's'} • ${monthCust.length} sale${monthCust.length === 1 ? '' : 's'}`;
-    document.getElementById('cust-kpi-year').textContent = formatINR(yearAmt);
-    document.getElementById('cust-kpi-year-units').textContent = `${yearQty} unit${yearQty === 1 ? '' : 's'} • ${yearCust.length} sale${yearCust.length === 1 ? '' : 's'}`;
-    document.getElementById('cust-kpi-total').textContent = formatINR(allAmt);
-    document.getElementById('cust-kpi-aov').textContent = `Avg order: ${formatINR(aov)}`;
-
     // Populate dropdowns
     const yearEl = document.getElementById('custFilterYear');
     yearEl.innerHTML =
       '<option value="">All Years</option>' +
       getAvailableSaleYears().map((y) => `<option value="${y}">${y}</option>`).join('');
     yearEl.value = state.custFilterYear;
+    const monthEl = document.getElementById('custFilterMonth');
+    if (monthEl) monthEl.value = state.custFilterMonth;
 
     const cityMapCust = new Map();
     for (const c of state.customers) {
@@ -2195,13 +2194,14 @@
     const filteredAov = filtered.length ? filteredRev / filtered.length : 0;
 
     setText('cust-kpi-count', filtered.length);
-    setText('cust-kpi-units', `${filteredQty} chair${filteredQty === 1 ? '' : 's'} in selected period`);
+    setText('cust-kpi-units', `${filteredQty} chair${filteredQty === 1 ? '' : 's'} sold`);
     setText('cust-kpi-month', formatINR(filteredRev));
-    setText('cust-kpi-month-units', `${filteredQty} unit${filteredQty === 1 ? '' : 's'} • ${filtered.length} sale${filtered.length === 1 ? '' : 's'}`);
+    setText('cust-kpi-month-units', `Avg order: ${formatINR(filteredAov)}`);
+    setText('cust-kpi-year-label', `Year Total (${selectedYear})`);
     setText('cust-kpi-year', formatINR(yearAmt));
     setText('cust-kpi-year-units', `${yearQty} unit${yearQty === 1 ? '' : 's'} • ${yearCust.length} sale${yearCust.length === 1 ? '' : 's'}`);
-    setText('cust-kpi-total', formatINR(filteredAov));
-    setText('cust-kpi-aov', `All-time: ${formatINR(allAmt)}`);
+    setText('cust-kpi-total', formatINR(allAmt));
+    setText('cust-kpi-aov', `${state.customers.length} customers · ${allQty} units`);
 
     const sumFiltered = filteredRev;
     document.getElementById('custTableCountLabel').textContent = `Showing ${filtered.length} of ${state.customers.length} customers`;
@@ -2489,35 +2489,39 @@
       })
       .join('');
 
+    const chartYearRev = monthly.reduce((a, m) => a + m.rev, 0);
+    const chartYearUnits = monthly.reduce((a, m) => a + m.units, 0);
+    const allTimeRev = scopedCustomers.reduce((a, c) => a + Number(c.total_amount || 0), 0);
+
     document.getElementById('salesAnalyticsContent').innerHTML = `
       <div class="kpi-grid kpi-grid-6">
         <div class="kpi-card static-card">
-          <div class="kpi-label">This Month Sale</div>
-          <div class="kpi-value text-green">${formatINRShort(thisMonthRev)}</div>
-          <div class="kpi-hint">${formatINR(thisMonthRev)}</div>
+          <div class="kpi-label">Customers (Period)</div>
+          <div class="kpi-value text-green">${periodCustomers.length}</div>
+          <div class="kpi-hint">${periodUnits} unit${periodUnits === 1 ? '' : 's'} sold</div>
         </div>
         <div class="kpi-card static-card">
-          <div class="kpi-label">This Year Sale</div>
-          <div class="kpi-value text-purple">${formatINRShort(thisYearRev)}</div>
-          <div class="kpi-hint">${formatINR(thisYearRev)}</div>
+          <div class="kpi-label">Revenue (Period)</div>
+          <div class="kpi-value text-purple">${formatINRShort(periodRev)}</div>
+          <div class="kpi-hint">Avg: ${formatINRShort(periodAov)}</div>
         </div>
         <div class="kpi-card static-card">
-          <div class="kpi-label">Period Revenue</div>
-          <div class="kpi-value text-indigo">${formatINRShort(periodRev)}</div>
-          <div class="kpi-hint">${periodCustomers.length} sale${periodCustomers.length === 1 ? '' : 's'}</div>
+          <div class="kpi-label">Year Total (${chartYear})</div>
+          <div class="kpi-value text-indigo">${formatINRShort(chartYearRev)}</div>
+          <div class="kpi-hint">${chartYearUnits} unit${chartYearUnits === 1 ? '' : 's'}</div>
         </div>
         <div class="kpi-card static-card">
-          <div class="kpi-label">Units Sold</div>
-          <div class="kpi-value text-amber">${periodUnits}</div>
-          <div class="kpi-hint">Avg order: ${formatINRShort(periodAov)}</div>
+          <div class="kpi-label">Till-Date Total</div>
+          <div class="kpi-value text-amber">${formatINRShort(allTimeRev)}</div>
+          <div class="kpi-hint">${scopedCustomers.length} customer${scopedCustomers.length === 1 ? '' : 's'}</div>
         </div>
         <div class="kpi-card static-card">
-          <div class="kpi-label">Top Model</div>
+          <div class="kpi-label">Top Model (Period)</div>
           <div class="kpi-value" style="font-size:20px;">${esc(topModel)}</div>
           <div class="kpi-hint">${modelRows[0] ? modelRows[0].value + ' unit(s)' : 'No sales yet'}</div>
         </div>
         <div class="kpi-card static-card">
-          <div class="kpi-label">Top City</div>
+          <div class="kpi-label">Top City (Period)</div>
           <div class="kpi-value" style="font-size:20px;">${esc(topCity)}</div>
           <div class="kpi-hint">Lead→Cust: ${convRate}%</div>
         </div>
@@ -3683,7 +3687,24 @@
   /* =====================================================================
    * Events
    * ===================================================================== */
+  function navigateTo(viewName, pushHash = true) {
+    if (!VIEW_TITLES[viewName]) return;
+    state.activeView = viewName;
+    if (pushHash && window.location.hash !== '#' + viewName) {
+      window.location.hash = '#' + viewName;
+    }
+    document.getElementById('sidebar')?.classList.remove('open');
+    renderAll();
+    window.scrollTo({ top: 0 });
+  }
+
   function bindEvents() {
+    window.addEventListener('hashchange', () => {
+      const hv = window.location.hash.replace(/^#/, '');
+      if (hv && VIEW_TITLES[hv] && hv !== state.activeView && state.user) {
+        navigateTo(hv, false);
+      }
+    });
     window.addEventListener('resize', () => {
       updateStickyOffsets();
       syncTopScrollbars();
@@ -3718,18 +3739,11 @@
     document.getElementById('signOutBtn').addEventListener('click', async () => sb.auth.signOut());
 
     document.querySelectorAll('.nav-item').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.activeView = btn.dataset.view;
-        document.getElementById('sidebar').classList.remove('open');
-        renderAll();
-      });
+      btn.addEventListener('click', () => navigateTo(btn.dataset.view));
     });
 
     document.querySelectorAll('.kpi-card[data-jump]').forEach((card) => {
-      card.addEventListener('click', () => {
-        state.activeView = card.dataset.jump;
-        renderAll();
-      });
+      card.addEventListener('click', () => navigateTo(card.dataset.jump));
     });
 
     document.getElementById('menuBtn').addEventListener('click', () => document.getElementById('sidebar').classList.add('open'));
@@ -3800,8 +3814,8 @@
     // Sales & Customers controls
     document.getElementById('addCustomerBtn').addEventListener('click', () => openConvertCustomerModal(null, null, null));
     document.getElementById('exportCustomersCsvBtn').addEventListener('click', exportCustomersCsvFile);
-    document.getElementById('jumpToSalesAnalyticsBtn').addEventListener('click', () => { state.activeView = 'sales-analytics'; renderAll(); });
-    document.getElementById('jumpToCustomersBtn').addEventListener('click', () => { state.activeView = 'sales'; renderAll(); });
+    document.getElementById('jumpToSalesAnalyticsBtn').addEventListener('click', () => navigateTo('sales-analytics'));
+    document.getElementById('jumpToCustomersBtn').addEventListener('click', () => navigateTo('sales'));
 
     document.getElementById('custSearchInput').addEventListener('input', (e) => { state.custSearch = e.target.value; renderSalesCustomersView(); requestAnimationFrame(syncTopScrollbars); });
     document.getElementById('custFilterYear').addEventListener('change', (e) => {
