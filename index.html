@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#5b3f86" />
   <title>AMTY Global — Lead Follow-Up, Sales &amp; WhatsApp Desk</title>
   <link rel="manifest" href="manifest.webmanifest" />
-  <link rel="stylesheet" href="styles.css?v=6" />
+  <link rel="stylesheet" href="styles.css?v=7" />
 </head>
 <body>
   <!-- Auth / Login Gate -->
@@ -301,14 +301,14 @@
 
           <div class="kpi-grid kpi-grid-4">
             <div class="kpi-card static-card">
-              <div class="kpi-label">Total Customers</div>
+              <div class="kpi-label">Customers (Selected Period)</div>
               <div class="kpi-value text-green" id="cust-kpi-count">0</div>
-              <div class="kpi-hint" id="cust-kpi-units">0 total chairs sold</div>
+              <div class="kpi-hint" id="cust-kpi-units">0 chairs sold</div>
             </div>
             <div class="kpi-card static-card">
-              <div class="kpi-label">This Month Sale</div>
+              <div class="kpi-label">Sales Revenue</div>
               <div class="kpi-value text-purple" id="cust-kpi-month">₹0</div>
-              <div class="kpi-hint" id="cust-kpi-month-units">0 units this month</div>
+              <div class="kpi-hint" id="cust-kpi-month-units">Selected period</div>
             </div>
             <div class="kpi-card static-card">
               <div class="kpi-label">This Year Sale</div>
@@ -316,9 +316,9 @@
               <div class="kpi-hint" id="cust-kpi-year-units">0 units this year</div>
             </div>
             <div class="kpi-card static-card">
-              <div class="kpi-label">All-Time Revenue</div>
+              <div class="kpi-label">Avg Order Value</div>
               <div class="kpi-value text-amber" id="cust-kpi-total">₹0</div>
-              <div class="kpi-hint" id="cust-kpi-aov">Avg order: ₹0</div>
+              <div class="kpi-hint" id="cust-kpi-aov">All-time: ₹0</div>
             </div>
           </div>
 
@@ -395,14 +395,15 @@
             </div>
             <div class="btn-group">
               <select id="salesPeriodFilter" class="select-sm" title="Select period">
-                <option value="this_year">This Year</option>
                 <option value="this_month">This Month</option>
                 <option value="last_month">Last Month</option>
                 <option value="last_90">Last 90 Days</option>
+                <option value="this_year">This Year</option>
                 <option value="last_year">Last Year</option>
                 <option value="all">All Time</option>
               </select>
               <select id="salesYearPicker" class="select-sm" title="Specific year"></select>
+              <select id="salesPersonFilter" class="select-sm" title="Filter by Sales Person"></select>
               <button class="btn btn-secondary btn-sm" id="jumpToCustomersBtn">&#128101; View Customers Table</button>
             </div>
           </div>
@@ -419,11 +420,11 @@
             </div>
             <div class="btn-group">
               <select id="leadsPeriodFilter" class="select-sm" title="Filter leads by logged/updated period">
-                <option value="all">All Time</option>
                 <option value="this_month">This Month</option>
                 <option value="last_30">Last 30 Days</option>
                 <option value="last_7">Last 7 Days</option>
                 <option value="this_year">This Year</option>
+                <option value="all">All Time</option>
               </select>
             </div>
           </div>
@@ -660,7 +661,7 @@
 
   <!-- Pinned Supabase JS v2 client -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/dist/umd/supabase.js"></script>
-  <script src="config.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

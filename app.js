@@ -38,6 +38,9 @@
     'Other',
   ];
 
+  const GOOGLE_REVIEW_URL =
+    'https://www.google.com/search?sca_esv=251425ae7a258783&sxsrf=AKL5yDjN4_AiWSEZSap_lv4Iu5PrJFdteQ:1798888254224&q=amty+global+indore+reviews&si=AE1YtOqiKPb2pdLXAi8quZ9vbH4aVq_aX8-3H9iFBLpRNK95c8Wp691r973LSkjytWcT-ERQQx1z2YNb5qt2zdbXLyP2v-0OWwb40KCjDJbcAqDwov5q4EAwUeKPZeju0WHu2Hbl5ahUDpifMNDIlnhZWN9M2yKRVA%3D%3D&sa=X&sqi=2&ved=2ahUKEwj-pIj7xIKZAxUaTWwGHd2NNB4QyNoBKAB6BAgdEAA&ictx=1&biw=1024&bih=444&dpr=1.88#';
+
   const MONTH_NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   const MONTH_FULL = [
     'January', 'February', 'March', 'April', 'May', 'June',
@@ -93,18 +96,19 @@
     sortBy: 'date_asc',
     hideSentToday: false,
 
-    // Customers filters
+    // Customers filters (default to current month!)
     custSearch: '',
-    custFilterYear: '',
-    custFilterMonth: '',
+    custFilterYear: String(new Date().getFullYear()),
+    custFilterMonth: String(new Date().getMonth() + 1).padStart(2, '0'),
     custFilterCity: '',
     custFilterModel: '',
     custSortBy: 'date_desc',
 
-    // Analytics filters
-    salesPeriod: 'this_year',
+    // Analytics filters (default to current month!)
+    salesPeriod: 'this_month',
     salesYear: String(new Date().getFullYear()),
-    leadsPeriod: 'all',
+    salesPersonFilter: '',
+    leadsPeriod: 'this_month',
     lostReasonFilter: '',
 
     // In-memory canonical dictionaries (never mutate DB data)
@@ -966,6 +970,16 @@
     });
 
     list.sort((a, b) => {
+      // Bury Closed - Lost (and archived) leads at the very bottom in All Leads
+      const rank = (l) => {
+        const st = getEffectiveStage(l);
+        if (st === 'lost') return 2;
+        if (st === 'archived') return 3;
+        return 0;
+      };
+      const rDiff = rank(a) - rank(b);
+      if (rDiff !== 0) return rDiff;
+
       switch (state.sortBy) {
         case 'date_desc':
           return (b.next_follow_up_date || '').localeCompare(a.next_follow_up_date || '');
@@ -1809,9 +1823,20 @@
           }" />
         </div>
 
+        <div class="form-grid-2">
+          <div class="form-row"><label class="field-label">Payment Mode</label>
+            <select id="convPayMode" class="select-full">
+              <option>Cash / UPI</option><option>Bank Transfer</option><option>Finance / EMI</option><option>Card</option><option>Cheque</option>
+            </select>
+          </div>
+          <div class="form-row"><label class="field-label">Amount Paid (₹)</label><input type="text" id="convPaid" inputmode="decimal" placeholder="Defaults to full amount" /></div>
+          <div class="form-row"><label class="field-label">Expected Delivery Date</label><input type="date" id="convDeliveryDate" value="${addDaysIso(getTodayIso(), 7)}" /></div>
+          <div class="form-row"><label class="field-label">Delivery Address</label><input type="text" id="convAddress" value="${esc(src.city)}" placeholder="Full delivery address…" /></div>
+        </div>
+
         <div class="form-row">
           <label class="field-label">Sale / Delivery Notes</label>
-          <textarea id="convNotes" rows="2" placeholder="Payment mode, invoice #, warranty, delivery note…">${esc(src.notes)}</textarea>
+          <textarea id="convNotes" rows="2" placeholder="Invoice #, warranty, special instructions…">${esc(src.notes)}</textarea>
         </div>
       `,
       `
@@ -1878,7 +1903,11 @@
       const city = document.getElementById('convCity').value.trim();
       const branch = document.getElementById('convBranch').value.trim();
       const salesPerson = document.getElementById('convSales').value.trim();
-      const notes = document.getElementById('convNotes').value.trim();
+      const payMode = document.getElementById('convPayMode')?.value || 'Cash / UPI';
+      const paidRaw = document.getElementById('convPaid')?.value.trim() || '';
+      const expDelDate = document.getElementById('convDeliveryDate')?.value.trim() || '';
+      const address = document.getElementById('convAddress')?.value.trim() || '';
+      let notes = document.getElementById('convNotes').value.trim();
 
       const validItems = items
         .map((i) => ({
@@ -1890,6 +1919,19 @@
 
       if (validItems.length === 0) return showToast('Add at least one chair model.', 'error');
       const { totalQty, finalAmt } = computeTotals();
+      const paidAmt = paidRaw !== '' && !isNaN(parseFloat(paidRaw)) ? Math.max(0, parseFloat(paidRaw)) : finalAmt;
+      const balanceAmt = Math.max(0, finalAmt - paidAmt);
+
+      if (!isEdit) {
+        const orderMetaStr = [
+          `Pay: ${payMode}`,
+          `Paid: ${formatINR(paidAmt)}`,
+          balanceAmt > 0 ? `Bal: ${formatINR(balanceAmt)}` : 'Paid in Full',
+          expDelDate ? `Exp Delivery: ${formatDisplayDate(expDelDate)}` : '',
+          address ? `Addr: ${address}` : '',
+        ].filter(Boolean).join(' | ');
+        notes = notes ? `${orderMetaStr} — ${notes}` : orderMetaStr;
+      }
 
       const customerPayload = {
         lead_id: isEdit ? existingCustomer.lead_id : lead?.id || null,
@@ -1953,6 +1995,105 @@
       closeLeadDrawer();
       await loadAllData(false);
       showToast(isEdit ? 'Customer updated!' : `Customer "${custName}" added to Sales!`, 'success');
+      if (!isEdit) {
+        openOrderSummaryPdfModal(savedCustomer, validItems, { payMode, paidAmt, balanceAmt, expDelDate, address });
+      }
+    };
+  }
+
+  function openOrderSummaryPdfModal(customer, items, meta = {}) {
+    const itemsText = items.map((i) => `• ${i.quantity}x ${i.model_name}${i.unit_price ? ' @ ' + formatINR(i.unit_price) : ''}`).join('\n');
+    const waMessage =
+      `Namaste ${customer.customer_name} ji! 🙏\n` +
+      `Thank you for your order with *${state.settings.company_name}*!\n\n` +
+      `*Order Details:*\n${itemsText}\n` +
+      `• Total Amount: *${formatINR(customer.total_amount)}*\n` +
+      `• Payment Mode: ${meta.payMode || 'Cash / UPI'}\n` +
+      `• Amount Paid: ${formatINR(meta.paidAmt ?? customer.total_amount)}\n` +
+      (meta.balanceAmt > 0 ? `• Balance Due: *${formatINR(meta.balanceAmt)}*\n` : '') +
+      (meta.expDelDate ? `• Expected Delivery: *${formatDisplayDate(meta.expDelDate)}*\n` : '') +
+      (meta.address ? `• Delivery Address: ${meta.address}\n` : '') +
+      `\nPlease find your Order Receipt PDF attached. Let us know if you need anything!\n— ${state.settings.sender_name}`;
+
+    openModal(
+      `Order Receipt & Approval — ${customer.customer_name}`,
+      `
+        <div class="cleanup-highlight" style="background:var(--wa-soft);border-color:var(--wa-border);color:#067647;">
+          <strong>Approval required:</strong> Download the Order PDF below, then click <strong>Approve &amp; Open WhatsApp</strong> to send it to <strong>${esc(customer.phone)}</strong>.
+        </div>
+        <div class="form-row">
+          <label class="field-label">WhatsApp Order Message</label>
+          <textarea id="orderWaMsgBox" rows="9">${esc(waMessage)}</textarea>
+        </div>
+      `,
+      `
+        <button class="btn btn-secondary" onclick="document.getElementById('modalBackdrop').hidden=true">Close</button>
+        <button class="btn btn-primary" id="downloadOrderPdfBtn">&#128196; Download Order PDF</button>
+        <button class="btn btn-whatsapp" id="sendOrderWaBtn">&#128172; Approve &amp; Open WhatsApp</button>
+      `,
+      true
+    );
+
+    document.getElementById('downloadOrderPdfBtn').onclick = () => {
+      const w = window.open('', '_blank', 'width=800,height=900');
+      if (!w) return showToast('Allow popups to print/save PDF.', 'error');
+      const rowsHtml = items
+        .map(
+          (i) =>
+            `<tr><td>${esc(i.model_name)}</td><td>${i.quantity}</td><td>${i.unit_price ? formatINR(i.unit_price) : '—'}</td><td>${i.unit_price ? formatINR(i.quantity * i.unit_price) : '—'}</td></tr>`
+        )
+        .join('');
+      w.document.write(`<!DOCTYPE html><html><head><title>Order Receipt - ${esc(customer.customer_name)}</title>
+        <style>body{font-family:Arial,sans-serif;padding:36px;color:#111;max-width:720px;margin:auto}h1{color:#5b3f86;margin:0 0 4px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{border:1px solid #ddd;padding:9px;text-align:left}th{background:#f5f6f9}.tot{font-size:18px;font-weight:bold;text-align:right;margin-top:12px}</style>
+        </head><body>
+        <h1>${esc(state.settings.company_name)} — Order Confirmation</h1>
+        <p>${esc(state.settings.showroom_info)} | Date: ${formatDisplayDate(customer.sale_date)}</p><hr/>
+        <p><strong>Customer:</strong> ${esc(customer.customer_name)}<br/><strong>Phone:</strong> ${esc(customer.phone)}<br/><strong>Delivery Address:</strong> ${esc(meta.address || customer.city || '—')}<br/><strong>Expected Delivery:</strong> ${meta.expDelDate ? formatDisplayDate(meta.expDelDate) : '—'}</p>
+        <table><thead><tr><th>Model</th><th>Qty</th><th>Unit Price</th><th>Subtotal</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+        <div class="tot">Total: ${formatINR(customer.total_amount)} | Paid: ${formatINR(meta.paidAmt ?? customer.total_amount)}${meta.balanceAmt > 0 ? ' | Balance: ' + formatINR(meta.balanceAmt) : ''}</div>
+        <p style="margin-top:24px;font-size:12px;color:#555;">Payment Mode: ${esc(meta.payMode || 'Cash / UPI')}<br/>Notes: ${esc(customer.notes || '—')}</p>
+        <script>window.onload=()=>{window.print();}<\/script></body></html>`);
+      w.document.close();
+    };
+
+    document.getElementById('sendOrderWaBtn').onclick = async () => {
+      if (!isValidPhone(customer.phone)) return showToast('Invalid phone number.', 'error');
+      const msg = document.getElementById('orderWaMsgBox').value.trim();
+      openWaLink(buildWaUrl(customer.phone, msg, state.settings.wa_mode), state.settings.wa_mode);
+      await logActivity(customer.lead_id || null, customer.customer_name, 'whatsapp_sent', 'Approved & sent Order Details WhatsApp');
+      closeModal();
+      showToast('Opened WhatsApp — attach the downloaded PDF & hit Send!', 'success');
+    };
+  }
+
+  function openGoogleReviewModal(customer) {
+    const msg =
+      `Namaste ${customer.customer_name} ji! 🙏\n` +
+      `Hope you are enjoying your *${state.settings.company_name}* massage chair!\n\n` +
+      `If you loved our product & service, we would really appreciate a quick 5-star Google review:\n${GOOGLE_REVIEW_URL}\n\n` +
+      `Thank you for your support! 😊\n— ${state.settings.sender_name}`;
+    openModal(
+      `Send Google Review Request — ${customer.customer_name}`,
+      `
+        <div class="cleanup-highlight">
+          <strong>Approval required (15+ days since sale):</strong> Review the message below before opening WhatsApp for <strong>${esc(customer.phone)}</strong>.
+        </div>
+        <div class="form-row">
+          <label class="field-label">Google Review Message</label>
+          <textarea id="reviewWaMsgBox" rows="7">${esc(msg)}</textarea>
+        </div>
+      `,
+      `
+        <button class="btn btn-secondary" onclick="document.getElementById('modalBackdrop').hidden=true">Cancel</button>
+        <button class="btn btn-whatsapp" id="approveReviewWaBtn">&#128172; Approve &amp; Open WhatsApp</button>
+      `
+    );
+    document.getElementById('approveReviewWaBtn').onclick = async () => {
+      if (!isValidPhone(customer.phone)) return showToast('Invalid phone number.', 'error');
+      openWaLink(buildWaUrl(customer.phone, document.getElementById('reviewWaMsgBox').value.trim(), state.settings.wa_mode), state.settings.wa_mode);
+      await logActivity(customer.lead_id || null, customer.customer_name, 'whatsapp_sent', 'Approved & sent 15-day Google Review request');
+      closeModal();
+      showToast('Opened WhatsApp with Google Review request!', 'success');
     };
   }
 
@@ -2052,7 +2193,20 @@
       }
     });
 
-    const sumFiltered = filtered.reduce((a, c) => a + Number(c.total_amount || 0), 0);
+    const filteredRev = filtered.reduce((a, c) => a + Number(c.total_amount || 0), 0);
+    const filteredQty = filtered.reduce((a, c) => a + Number(c.total_quantity || 0), 0);
+    const filteredAov = filtered.length ? filteredRev / filtered.length : 0;
+
+    setText('cust-kpi-count', filtered.length);
+    setText('cust-kpi-units', `${filteredQty} chair${filteredQty === 1 ? '' : 's'} in selected period`);
+    setText('cust-kpi-month', formatINR(filteredRev));
+    setText('cust-kpi-month-units', `${filteredQty} unit${filteredQty === 1 ? '' : 's'} • ${filtered.length} sale${filtered.length === 1 ? '' : 's'}`);
+    setText('cust-kpi-year', formatINR(yearAmt));
+    setText('cust-kpi-year-units', `${yearQty} unit${yearQty === 1 ? '' : 's'} • ${yearCust.length} sale${yearCust.length === 1 ? '' : 's'}`);
+    setText('cust-kpi-total', formatINR(filteredAov));
+    setText('cust-kpi-aov', `All-time: ${formatINR(allAmt)}`);
+
+    const sumFiltered = filteredRev;
     document.getElementById('custTableCountLabel').textContent = `Showing ${filtered.length} of ${state.customers.length} customers`;
     document.getElementById('custTableSumLabel').textContent = `Filtered Total: ${formatINR(sumFiltered)}`;
 
@@ -2071,10 +2225,12 @@
         const itemTags = items.length
           ? items.map((i) => `<span class="model-pill">${i.quantity}x ${esc(i.model_name)}</span>`).join(' ')
           : '—';
+        const daysSinceSale = c.sale_date ? -diffDaysFromToday(c.sale_date) : 0;
+        const reviewDue = daysSinceSale >= 15;
         return `
           <tr data-cust-id="${esc(c.id)}">
             <td data-label="Customer">
-              <div class="lead-name">${esc(c.customer_name)}</div>
+              <div class="lead-name">${esc(c.customer_name)} ${reviewDue ? '<span class="review-due-pill">&#9733; Review Due (15d+)</span>' : ''}</div>
               <div class="lead-sub">${c.lead_id ? 'Converted from Lead' : 'Direct Sale'}${c.sales_person ? ' · ' + esc(c.sales_person) : ''}</div>
             </td>
             <td data-label="Phone" class="phone-cell">${esc(c.phone || '—')}</td>
@@ -2089,6 +2245,7 @@
             <td data-label="Notes"><div class="notes-text">${esc(c.notes || '—')}</div></td>
             <td class="col-actions">
               <div class="row-actions">
+                ${c.phone && isValidPhone(c.phone) && reviewDue ? `<button class="btn btn-outline-green btn-xs" data-cust-action="review" data-cust-id="${esc(c.id)}">Review</button>` : ''}
                 ${c.phone && isValidPhone(c.phone) ? `<button class="btn btn-whatsapp btn-xs" data-cust-action="wa" data-cust-id="${esc(c.id)}">WA</button>` : ''}
                 <button class="btn btn-secondary btn-xs" data-cust-action="edit" data-cust-id="${esc(c.id)}">Edit</button>
                 <button class="btn btn-ghost btn-xs text-rose" data-cust-action="delete" data-cust-id="${esc(c.id)}">&times;</button>
@@ -2182,10 +2339,21 @@
     yearPicker.value = state.salesYear;
     yearPicker.hidden = state.salesPeriod !== 'this_year';
 
+    const spSelect = document.getElementById('salesPersonFilter');
+    if (spSelect) {
+      spSelect.innerHTML =
+        '<option value="">All Sales Persons</option>' +
+        state.dicts.sales.allOptions().map((o) => `<option value="${esc(o.key)}">${esc(o.label)}</option>`).join('');
+      spSelect.value = state.salesPersonFilter;
+    }
+
     const today = getTodayIso();
     const thisMonth = today.slice(0, 7);
     const thisYear = today.slice(0, 4);
-    const periodCustomers = filterCustomersByPeriod(state.customers);
+    const scopedCustomers = state.salesPersonFilter
+      ? state.customers.filter((c) => state.dicts.sales.keyOf(c.sales_person) === state.salesPersonFilter)
+      : state.customers;
+    const periodCustomers = filterCustomersByPeriod(scopedCustomers);
     const periodIds = new Set(periodCustomers.map((c) => c.id));
     const periodItems = state.customerItems.filter((i) => periodIds.has(i.customer_id));
 
@@ -3637,7 +3805,9 @@
       const cust = state.customers.find((c) => c.id === row.dataset.custId);
       if (!cust) return;
       const action = btn?.dataset.custAction || 'edit';
-      if (action === 'wa') {
+      if (action === 'review') {
+        openGoogleReviewModal(cust);
+      } else if (action === 'wa') {
         const msg = `Namaste ${cust.customer_name} ji! Thank you for choosing ${state.settings.company_name}. Let us know if you need any support with your massage chair! 🙏`;
         openWaLink(buildWaUrl(cust.phone, msg, state.settings.wa_mode), state.settings.wa_mode);
       } else if (action === 'delete') {
@@ -3655,6 +3825,7 @@
     // Analytics filters
     document.getElementById('salesPeriodFilter').addEventListener('change', (e) => { state.salesPeriod = e.target.value; renderSalesAnalyticsView(); });
     document.getElementById('salesYearPicker').addEventListener('change', (e) => { state.salesYear = e.target.value; renderSalesAnalyticsView(); });
+    document.getElementById('salesPersonFilter')?.addEventListener('change', (e) => { state.salesPersonFilter = e.target.value; renderSalesAnalyticsView(); });
     document.getElementById('leadsPeriodFilter').addEventListener('change', (e) => { state.leadsPeriod = e.target.value; renderLeadsAnalyticsView(); });
 
     // Templates actions
